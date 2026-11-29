@@ -1,13 +1,5 @@
-import React from 'react';
-import {
-  CreditCard,
-  ShieldCheck,
-  AlertCircle,
-  FileCheck,
-  Lock,
-} from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { Button } from '../ui/button';
-import { Card, CardContent } from '../ui/card';
 
 export function PaymentConfirmationModal({
   invoice,

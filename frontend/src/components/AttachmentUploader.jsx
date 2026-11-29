@@ -88,9 +88,7 @@ export default function AttachmentUploader({ files = [], onChange, maxFiles = 5,
   function removeFile(id) {
     const target = files.find(f => f.id === id)
     if (target?.previewUrl) {
-      try {
-        URL.revokeObjectURL(target.previewUrl)
-      } catch (_) {}
+      URL.revokeObjectURL(target.previewUrl)
     }
     onChange(files.filter(f => f.id !== id))
     setError('')

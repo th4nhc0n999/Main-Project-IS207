@@ -1,17 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import {
-  Search,
-  Check,
-  CreditCard as CardIcon,
-  Wifi,
-  ShieldCheck,
-  AlertCircle,
-  ArrowLeft,
-} from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Search, Check, CreditCard as CardIcon, Wifi, AlertCircle, ArrowLeft } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 
-export const POPULAR_BANKS = [
+const POPULAR_BANKS = [
   { id: 'VCB', name: 'Vietcombank', fullName: 'Ngân hàng Ngoại Thương Việt Nam', color: 'from-emerald-700 to-teal-900' },
   { id: 'TCB', name: 'Techcombank', fullName: 'Ngân hàng Kỹ Thương Việt Nam', color: 'from-red-600 to-red-950' },
   { id: 'BIDV', name: 'BIDV', fullName: 'Ngân hàng Đầu tư và Phát triển VN', color: 'from-blue-700 to-indigo-900' },

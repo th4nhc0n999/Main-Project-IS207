@@ -1,14 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Calendar,
-  Clock,
-  Building2,
-  User,
-  Activity,
-  AlertCircle,
-  FileText,
-  ShieldCheck,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Calendar, Clock, Building2, User, Activity, FileText, ShieldCheck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 

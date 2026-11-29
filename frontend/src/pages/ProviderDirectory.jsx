@@ -1,12 +1,10 @@
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Building2, ChevronRight, MapPin, Navigation, Search, Star, Stethoscope } from 'lucide-react'
-import { initialHospitals } from '@/lib/mockData'
 import useApi from '@/api/useApi'
 import SpecialtyImage from '@/components/SpecialtyImage'
 import consultation from '@/assets/consultation.jpg'
 import './directory.css'
 
-const hospitals = initialHospitals.filter(item => !/phòng khám/i.test(item.name))
 const normalize = value => value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 
 function ProviderCard({ provider, hospital }) {
@@ -40,10 +38,10 @@ function ProviderCard({ provider, hospital }) {
         <div>{!hospital && <small>{p.specialty_name}</small>}<h3>{p.name}</h3></div>
       </header>
       <p className="provider-location"><MapPin size={16}/>{hospital ? p.address : p.workplace}</p>
-      {hospital ? <p>{p.exam_types.length} dịch vụ khám</p> :
+      {hospital ? <p>{p.exam_types.length ? p.exam_types.length + " dịch vụ khám" : "Chưa có dịch vụ khám trực tuyến"}</p> :
         p.rating != null && <p className="provider-rating"><Star size={15}/> <strong>{Number(p.rating).toLocaleString('vi-VN')}</strong>{p.reviews_count != null && ` (${p.reviews_count} đánh giá)`}</p>}
       <div className="provider-action">
-        <span>{hospital ? 'Phí khám từ' : 'Phí khám'}<strong>{(hospital ? Math.min(...p.exam_types.map(e=>e.price)) : p.fee).toLocaleString('vi-VN')} ₫</strong></span>
+        {(!hospital || p.exam_types.length > 0) && <span>{hospital ? 'Phí khám từ' : 'Phí khám'}<strong>{(hospital ? Math.min(...p.exam_types.map(e=>e.price)) : p.fee).toLocaleString('vi-VN')} ₫</strong></span>}
         <Link to={hospital ? '/dat-lich/benh-vien?id='+p.id : '/doctors/'+p.id}>Đặt lịch khám <ArrowRight size={15}/></Link>
       </div>
     </div>
@@ -52,7 +50,7 @@ function ProviderCard({ provider, hospital }) {
 
 export default function ProviderDirectory({ hospital = false }) {
   const [params,setParams] = useSearchParams()
-  const {data,error} = useApi(hospital ? null : '/directory')
+  const {data,error} = useApi(hospital ? '/hospitals' : '/directory')
   const query = params.get('q') || ''
   const specialty = params.get('specialty') || ''
   const doctors = (data?.data || []).filter(item=>item.kind==='doctor').map(item=>({
@@ -61,13 +59,13 @@ export default function ProviderDirectory({ hospital = false }) {
     workplace: [item.hospital,item.address,item.city].filter(Boolean).join(' · '),
     fee: Number(item.consultation_fee),
   }))
-  const providers = hospital ? hospitals : doctors
+  const providers = hospital ? (data?.data || []) : doctors
   const title = hospital ? 'Đặt khám bệnh viện' : 'Đặt khám bác sĩ'
   const specialties = [...new Set(doctors.map(p=>p.specialty_name).filter(Boolean))]
   const selectedSpecialty = doctors.find(p=>String(p.specialty_id)===specialty)?.specialty_name || specialty
-  const loading = !hospital && !data && !error
+  const loading = !data && !error
   const filtered = providers.filter(p => {
-    const fields = [p.name,p.address,p.city,p.workplace,p.specialty_name,...(p.exam_types || []).map(e=>e.name)]
+    const fields = [p.name,p.address,p.city,p.workplace,p.specialty_name,...(p.exam_types || []).flatMap(e=>[e.name,e.specialty])]
     return (hospital || !specialty || selectedSpecialty === p.specialty_name) && normalize(fields.filter(Boolean).join(' ')).includes(normalize(query.trim()))
   })
   function update(key,value) {
@@ -99,11 +97,11 @@ export default function ProviderDirectory({ hospital = false }) {
         >
           <Navigation size={13} /> Tìm gần tôi theo GPS
         </Link>
-        <span role="status">{loading ? 'Đang tải bác sĩ…' : !hospital && error ? 'Không tải được danh sách bác sĩ' : `${filtered.length} ${hospital ? 'bệnh viện · Dữ liệu mẫu' : 'bác sĩ'}`}</span>
+        <span role="status">{loading ? 'Đang tải…' : error ? 'Không tải được danh sách' : `${filtered.length} ${hospital ? 'bệnh viện' : 'bác sĩ'}`}</span>
       </div>
     </div>
-    {loading ? <p role="status">Đang tải danh sách bác sĩ…</p> : !hospital && error ?
-      <div className="directory-empty" role="alert"><p>Không tải được danh sách bác sĩ: {error}</p></div> :
+    {loading ? <p role="status">Đang tải danh sách…</p> : error ?
+      <div className="directory-empty" role="alert"><p>Không tải được danh sách: {error}</p></div> :
       !hospital && doctors.length === 0 ? <div className="directory-empty"><p role="status">Hiện chưa có bác sĩ trong danh mục.</p></div> :
       filtered.length ? <div className="provider-grid">{filtered.map(p=><ProviderCard key={p.id} provider={p} hospital={hospital}/>)}</div> :
       <div className="directory-empty"><p>Chưa có kết quả phù hợp.</p><button onClick={()=>setParams({})}>Xóa bộ lọc</button></div>}

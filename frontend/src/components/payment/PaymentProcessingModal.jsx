@@ -1,19 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import {
-  ShieldAlert,
-  Loader2,
-  Lock,
-  Smartphone,
-  CheckCircle2,
-  ArrowRight,
-  RefreshCw,
-} from 'lucide-react';
-import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter } from '../ui/dialog';
+import { useState, useEffect } from 'react';
+import { Loader2, Lock } from 'lucide-react';
+import { Dialog, DialogHeader, DialogTitle, DialogFooter } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 
-export function PaymentProcessingModal({
-  open,
+export function PaymentProcessingModal({ open, ...props }) {
+  return open ? <ProcessingForm {...props} /> : null;
+}
+
+function ProcessingForm({
   bankName = 'Vietcombank',
   phone = '0901234567',
   amount = '160.000 đ',
@@ -25,18 +20,13 @@ export function PaymentProcessingModal({
   const [resendTimer, setResendTimer] = useState(60);
 
   useEffect(() => {
-    if (!open) {
-      setStage('connecting');
-      return;
-    }
-
     // Step 1: Connecting to bank simulation (1.5s)
     const timer = setTimeout(() => {
       setStage('otp_entry');
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [open]);
+  }, []);
 
   useEffect(() => {
     if (stage !== 'otp_entry' || resendTimer <= 0) return;
@@ -55,7 +45,7 @@ export function PaymentProcessingModal({
   };
 
   return (
-    <Dialog open={open} onClose={() => {}}>
+    <Dialog open onClose={() => {}}>
       {stage === 'connecting' && (
         <div className="py-8 px-4 text-center space-y-4">
           <div className="w-16 h-16 rounded-full bg-sage-50 text-sage-700 flex items-center justify-center mx-auto border-4 border-sage-100">

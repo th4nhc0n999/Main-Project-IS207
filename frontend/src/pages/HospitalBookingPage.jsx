@@ -5,24 +5,21 @@ import { hospitalBookingApi as api } from '@/api/hospitalBookingApi'
 import AttachmentUploader from '@/components/AttachmentUploader'
 import ProfileModal from '@/components/ProfileModal'
 import { useAuth } from '@/context/AuthContext'
+import useApi from '@/api/useApi'
 import {
   ChevronRight,
-  ChevronLeft,
   ChevronDown,
   ChevronUp,
   MapPin,
-  Phone,
   Sun,
   Sunset,
   Plus,
-  Upload,
   ArrowRight,
-  ShieldCheck,
   Building2,
-  Camera,
 } from 'lucide-react'
 import './booking-modern.css'
 
+const empty = []
 const money = (amount) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
 
 export default function HospitalBookingPage() {
@@ -34,11 +31,15 @@ export default function HospitalBookingPage() {
     searchParams.get('hospitalId') ||
     searchParams.get('hospital_id') ||
     ''
+  return <HospitalBooking key={queryHospitalId} initialHospital={queryHospitalId} />
+}
+
+function HospitalBooking({ initialHospital }) {
   const { user, loading: authLoading } = useAuth()
   const [hospitals, setHospitals] = useState([])
-  const [hospital, setHospital] = useState(queryHospitalId)
+  const [selectedHospital, setHospital] = useState(initialHospital)
+  const hospital = selectedHospital || String(hospitals[0]?.id || "")
   const [options, setOptions] = useState(null)
-  const [slots, setSlots] = useState([])
   const [attachments, setAttachments] = useState([])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingProfile, setEditingProfile] = useState(null)
@@ -58,22 +59,12 @@ export default function HospitalBookingPage() {
   const requestKey = useRef(null)
 
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-    if (queryHospitalId && String(hospital) !== String(queryHospitalId)) {
-      setHospital(String(queryHospitalId))
-    }
-  }, [queryHospitalId])
-
-  useEffect(() => {
     let active = true
     api
       .hospitals()
       .then((res) => {
         if (active) {
           setHospitals(res.data)
-          if (!hospital && res.data.length > 0) {
-            setHospital(String(res.data[0].id))
-          }
         }
       })
       .catch((err) => {
@@ -92,12 +83,11 @@ export default function HospitalBookingPage() {
       .then((res) => {
         if (active) {
           setOptions(res.data)
-          if (res.data.specialties?.length > 0 && !form.specialty_id) {
-            setForm((prev) => ({
-              ...prev,
-              specialty_id: String(res.data.specialties[0].id),
-            }))
-          }
+          setForm(prev => ({
+            ...prev,
+            specialty_id: res.data.specialties.some(item => String(item.id) === prev.specialty_id)
+              ? prev.specialty_id : String(res.data.specialties[0]?.id || ''),
+          }))
         }
       })
       .catch((err) => {
@@ -108,29 +98,13 @@ export default function HospitalBookingPage() {
     }
   }, [hospital, user])
 
-  useEffect(() => {
-    if (!hospital || !form.specialty_id) return
-    let active = true
-    api
-      .slots(hospital, { specialty_id: form.specialty_id })
-      .then((res) => {
-        if (active) {
-          setSlots(res.data)
-          if (res.data.length > 0) {
-            setSelectedDate(res.data[0].work_date)
-          }
-        }
-      })
-      .catch((err) => {
-        if (active) setError(err.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [hospital, form.specialty_id])
+  const slotPath = hospital && user && form.specialty_id
+    ? `/hospitals/${hospital}/slots?specialty_id=${form.specialty_id}` : null
+  const slotResult = useApi(slotPath)
+  const slots = slotResult.data?.data || empty
 
   // Current hospital record
-  const currentHospital = hospitals.find((h) => String(h.id) === String(hospital)) || hospitals[0]
+  const currentHospital = hospitals.find((h) => String(h.id) === String(hospital))
 
   // Exams available
   const exams =
@@ -188,7 +162,7 @@ export default function HospitalBookingPage() {
   const selectedSlot = slots.find((item) => String(item.id) === String(form.slot_id))
 
   // Profiles
-  const profileList = options?.profiles || []
+  const profileList = options?.profiles || empty
   const selectedProfile = useMemo(() => {
     if (form.patient_profile_id) {
       return profileList.find((p) => String(p.id) === String(form.patient_profile_id))
@@ -210,7 +184,6 @@ export default function HospitalBookingPage() {
       ...(name === 'specialty_id' ? { exam_type_id: '', slot_id: '' } : {}),
     }))
     if (name === 'specialty_id') {
-      setSlots([])
       setSelectedDate('')
     }
   }
@@ -292,47 +265,17 @@ export default function HospitalBookingPage() {
             <div className="facility-details flex-1">
               <h1>{currentHospital.name}</h1>
               <p className="facility-slogan">
-                {currentHospital.city} · Cơ sở y tế tiêu chuẩn chất lượng cao MedSi
+                {currentHospital.city}
               </p>
               <div className="facility-badges">
                 <span className="facility-badge-btn">
                   <MapPin size={14} /> {currentHospital.address}
                 </span>
-                <span className="facility-badge-btn">
-                  <Phone size={14} /> 1900 2805 (Hotline đặt khám)
-                </span>
               </div>
             </div>
           </div>
 
-          {/* Gallery Preview (Ảnh 2) */}
-          <div className="facility-gallery">
-            <div className="gallery-main">
-              <img
-                src={hospitalImage || '/media/directory/hospital-1.jpg'}
-                alt={currentHospital.name}
-              />
-            </div>
-            <div className="gallery-sub">
-              <img
-                src="/media/directory/hospital-2.jpg"
-                alt="Khu khám bệnh"
-                onError={(e) => {
-                  e.currentTarget.src = hospitalImage || '/media/directory/hospital-1.jpg'
-                }}
-              />
-              <img
-                src="/media/directory/hospital-4.jpg"
-                alt="Phòng tiếp đón"
-                onError={(e) => {
-                  e.currentTarget.src = hospitalImage || '/media/directory/hospital-1.jpg'
-                }}
-              />
-            </div>
-            <div className="gallery-count-badge">
-              <Camera size={13} /> 3 ảnh
-            </div>
-          </div>
+          {currentHospital.description && <p className="mt-4">{currentHospital.description}</p>}
         </header>
       )}
 
@@ -416,7 +359,8 @@ export default function HospitalBookingPage() {
                       onChange={(e) => {
                         setHospital(e.target.value)
                         setOptions(null)
-                        setSlots([])
+                        setSelectedDate('')
+                        requestKey.current = null
                         setError('')
                         setForm({
                           specialty_id: '',
@@ -614,8 +558,10 @@ export default function HospitalBookingPage() {
                   </>
                 ) : (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 mt-2">
-                    Chuyên khoa này hiện chưa mở ca khám trực tuyến trong 7 ngày tới. Vui lòng chọn
-                    chuyên khoa hoặc bệnh viện khác.
+                    {slotResult.error ? 'Không tải được ca khám: ' + slotResult.error
+                      : slotPath && !slotResult.data ? 'Đang tải ca khám…'
+                      : !form.specialty_id ? 'Bệnh viện chưa có chuyên khoa để đặt khám trực tuyến.'
+                      : 'Chuyên khoa này hiện không có ca khám trực tuyến còn chỗ.'}
                   </div>
                 )}
               </div>

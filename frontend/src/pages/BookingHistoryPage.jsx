@@ -37,15 +37,17 @@ export default function BookingHistoryPage() {
     return () => { active = false; clearTimeout(timer) }
   }, [tab, search, page, user, revision])
 
+  const [cancelOpenedAt, setCancelOpenedAt] = useState(0)
   const isUnder24Hours = (booking) => {
     if (!booking?.work_date) return false
     const timeStr = booking.start_time ? booking.start_time.slice(0, 5) : '07:30'
-    const slotDate = new Date(`${booking.work_date}T${timeStr}:00`)
-    return (slotDate.getTime() - Date.now()) < 24 * 60 * 60 * 1000
+    const slotDate = new Date(`${booking.work_date}T${timeStr}:00+07:00`)
+    return (slotDate.getTime() - cancelOpenedAt) < 24 * 60 * 60 * 1000
   }
 
   const openCancelModal = (booking) => {
     setCancellingBooking(booking)
+    setCancelOpenedAt(Date.now())
     setCancelReason('')
     setCancelError('')
   }
