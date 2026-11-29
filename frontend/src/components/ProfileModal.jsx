@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { X, Calendar, User, Check } from 'lucide-react'
-import client from '@/api/axiosClient'
+import { createPatientProfile, updatePatientProfile } from '@/api/profileApi'
 
 const PROVINCES = [
   'Thành phố Hồ Chí Minh',
@@ -101,7 +101,7 @@ export default function ProfileModal({
     guardian_name: '',
     guardian_phone: '',
     guardian_relationship: '',
-    consent_agreed: true,
+    consent_agreed: false,
   })
 
   const [busy, setBusy] = useState(false)
@@ -127,7 +127,7 @@ export default function ProfileModal({
         guardian_name: initialData.guardian_name || '',
         guardian_phone: initialData.guardian_phone || '',
         guardian_relationship: initialData.guardian_relationship || '',
-        consent_agreed: true,
+        consent_agreed: Boolean(initialData.id),
       })
     } else {
       setFormData({
@@ -148,7 +148,7 @@ export default function ProfileModal({
         guardian_name: '',
         guardian_phone: '',
         guardian_relationship: '',
-        consent_agreed: true,
+        consent_agreed: false,
       })
     }
     setError('')
@@ -159,9 +159,9 @@ export default function ProfileModal({
   // Check if age is under 16
   const isUnder16 = (() => {
     if (!formData.dob) return false
-    const birthYear = new Date(formData.dob).getFullYear()
-    const currentYear = new Date().getFullYear()
-    return currentYear - birthYear < 16
+    const sixteenthBirthday = new Date(`${formData.dob}T00:00:00`)
+    sixteenthBirthday.setFullYear(sixteenthBirthday.getFullYear() + 16)
+    return new Date() < sixteenthBirthday
   })()
 
   const districtList = formData.province && DISTRICTS_BY_PROVINCE[formData.province]
@@ -190,7 +190,6 @@ export default function ProfileModal({
       relationship: formData.relationship || 'Bản thân',
       identity_card_number: formData.identity_card_number?.trim() || undefined,
       health_insurance_code: formData.health_insurance_code?.trim() || undefined,
-      consent_agreed: true,
     }
 
     if (isUnder16) {
@@ -201,50 +200,17 @@ export default function ProfileModal({
 
     try {
       if (isEdit) {
-        // Update existing profile
-        try {
-          const res = await client.put(`/patient-profiles/${initialData.id}`, apiPayload)
-          const updatedRecord = { ...formData, ...(res.data?.data || res.data) }
-          onUpdated ? onUpdated(updatedRecord) : onCreated?.(updatedRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          // Mock mode fallback
-          const localUpdated = { ...initialData, ...formData }
-          onUpdated ? onUpdated(localUpdated) : onCreated?.(localUpdated)
-          onClose()
-        }
+        const { data } = await updatePatientProfile(initialData.id, apiPayload)
+        const updatedRecord = { ...formData, ...data }
+        if (onUpdated) onUpdated(updatedRecord)
+        else onCreated?.(updatedRecord)
       } else {
-        // Create new profile
-        try {
-          const res = await client.post('/patient-profiles', apiPayload)
-          const newRecord = { ...formData, ...(res.data?.data || res.data) }
-          onCreated(newRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          if (apiErr.response?.data?.message) {
-            setError(apiErr.response.data.message)
-            return
-          }
-          // Mock mode fallback
-          const localNew = {
-            id: Date.now(),
-            ...formData,
-            is_default: false,
-          }
-          onCreated(localNew)
-          onClose()
-        }
+        const { data } = await createPatientProfile({ ...apiPayload, consent_agreed: formData.consent_agreed })
+        onCreated({ ...formData, ...data })
       }
+      onClose()
     } catch (err) {
-      setError(err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
+      setError(Object.values(err.errors || {}).flat().join(' ') || err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
     } finally {
       setBusy(false)
     }

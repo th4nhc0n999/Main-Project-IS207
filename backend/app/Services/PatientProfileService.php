@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AuditEvent;
 use App\Exceptions\Profile\ProfileDeletionBlockedException;
 use App\Models\PatientConsent;
 use App\Models\PatientProfile;
@@ -10,9 +11,12 @@ use App\Support\DataMasker;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class PatientProfileService
 {
+    public function __construct(private AuditLogger $auditLogger) {}
+
     /**
      * Các trạng thái lịch khám đang xử lý hoặc giữ chỗ, ngăn không cho xóa hồ sơ (mã lỗi EX-PRF-06)
      */
@@ -109,9 +113,11 @@ class PatientProfileService
      * 2. Đã từng có lịch sử khám -> Xóa mềm (soft delete)
      * 3. Chưa từng đặt lịch -> Xóa cứng (hard delete), giữ nguyên consent và audit logs
      */
-    public function deleteProfile(PatientProfile $profile): array
+    public function deleteProfile(PatientProfile $profile, User $actor): array
     {
-        return DB::transaction(function () use ($profile) {
+        return DB::transaction(function () use ($profile, $actor) {
+            $profile = PatientProfile::query()->lockForUpdate()->findOrFail($profile->id);
+
             // 1. Kiểm tra lịch khám đang chờ
             $hasActiveBooking = $profile->bookings()
                 ->whereIn('status', self::BLOCKING_BOOKING_STATUSES)
@@ -124,25 +130,23 @@ class PatientProfileService
                 );
             }
 
-            // 2. Kiểm tra lịch sử khám
-            $hasBookingHistory = $profile->bookings()->exists();
-
-            if ($hasBookingHistory) {
-                $profile->delete();
-
-                return [
-                    'action' => 'soft_deleted',
-                    'message' => 'Đã xóa hồ sơ thành công! Dữ liệu lịch sử khám trước đây vẫn được lưu trữ bảo mật theo quy định y tế.',
-                ];
+            // Hồ sơ có lịch sử khám được xóa mềm. Consent được giữ lại cả khi xóa cứng.
+            $archive = $profile->bookings()->exists();
+            $deleted = $archive ? $profile->delete() : $profile->forceDelete();
+            if (!$deleted) {
+                throw new RuntimeException('Không thể xóa hồ sơ bệnh nhân.');
             }
 
-            // 3. Chưa từng đặt lịch khám: Xóa hoàn toàn
-            // Bản ghi consent không có foreign key cứng nên vẫn được bảo lưu đối soát
-            $profile->forceDelete();
+            $this->auditLogger->log(AuditEvent::AU_08, 'patient_profile', $profile->id, $actor, [
+                'profile_id' => $profile->id,
+                'action_type' => $archive ? 'archive' : 'delete',
+            ]);
 
             return [
-                'action' => 'hard_deleted',
-                'message' => 'Đã xóa hồ sơ thành công!',
+                'action' => $archive ? 'soft_deleted' : 'hard_deleted',
+                'message' => $archive
+                    ? 'Đã xóa hồ sơ thành công! Dữ liệu lịch sử khám trước đây vẫn được lưu trữ bảo mật theo quy định y tế.'
+                    : 'Đã xóa hồ sơ thành công!',
             ];
         });
     }
