@@ -1,15 +1,5 @@
 import { Link } from 'react-router-dom'
-import {
-  PhoneCall,
-  Mail,
-  MapPin,
-  ShieldCheck,
-  Smartphone,
-  ChevronRight,
-  HeartHandshake,
-  CheckCircle2,
-  Lock,
-} from 'lucide-react'
+import { PhoneCall, Mail, MapPin, ShieldCheck, Smartphone, ChevronRight, CheckCircle2 } from 'lucide-react'
 import './footer.css'
 
 export default function Footer() {

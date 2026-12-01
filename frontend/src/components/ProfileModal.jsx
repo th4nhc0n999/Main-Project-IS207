@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { X, Calendar, User, Check } from 'lucide-react'
+import { useState } from 'react'
+import { X } from 'lucide-react'
 import { createPatientProfile, updatePatientProfile } from '@/api/profileApi'
 
 const PROVINCES = [
@@ -74,8 +74,11 @@ const OCCUPATIONS = [
   'Khác',
 ]
 
-export default function ProfileModal({
-  isOpen,
+export default function ProfileModal({ isOpen, ...props }) {
+  return isOpen ? <ProfileForm key={props.initialData?.id || 'new'} {...props} /> : null
+}
+
+function ProfileForm({
   onClose,
   onCreated,
   onUpdated,
@@ -83,78 +86,28 @@ export default function ProfileModal({
 }) {
   const isEdit = Boolean(initialData && initialData.id)
 
-  const [formData, setFormData] = useState({
-    full_name: '',
-    phone: '',
-    dob: '',
-    gender: 'male',
-    province: '',
-    district: '',
-    ward: '',
-    address: '',
-    identity_card_number: '',
-    ethnicity: 'Kinh',
-    occupation: '',
-    health_insurance_code: '',
-    email: '',
-    relationship: 'Bản thân',
-    guardian_name: '',
-    guardian_phone: '',
-    guardian_relationship: '',
-    consent_agreed: false,
-  })
-
+  const [formData, setFormData] = useState(() => ({
+    full_name: initialData?.full_name || '',
+    phone: initialData?.phone || '',
+    dob: initialData?.dob || '',
+    gender: initialData?.gender || 'male',
+    province: initialData?.province || '',
+    district: initialData?.district || '',
+    ward: initialData?.ward || '',
+    address: initialData?.address || '',
+    identity_card_number: initialData?.identity_card_number || '',
+    ethnicity: initialData?.ethnicity || 'Kinh',
+    occupation: initialData?.occupation || '',
+    health_insurance_code: initialData?.health_insurance_code || '',
+    email: initialData?.email || '',
+    relationship: initialData?.relationship || 'Bản thân',
+    guardian_name: initialData?.guardian_name || '',
+    guardian_phone: initialData?.guardian_phone || '',
+    guardian_relationship: initialData?.guardian_relationship || '',
+    consent_agreed: isEdit,
+  }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (initialData) {
-      setFormData({
-        full_name: initialData.full_name || '',
-        phone: initialData.phone || '',
-        dob: initialData.dob || '',
-        gender: initialData.gender || 'male',
-        province: initialData.province || '',
-        district: initialData.district || '',
-        ward: initialData.ward || '',
-        address: initialData.address || '',
-        identity_card_number: initialData.identity_card_number || '',
-        ethnicity: initialData.ethnicity || 'Kinh',
-        occupation: initialData.occupation || '',
-        health_insurance_code: initialData.health_insurance_code || '',
-        email: initialData.email || '',
-        relationship: initialData.relationship || 'Bản thân',
-        guardian_name: initialData.guardian_name || '',
-        guardian_phone: initialData.guardian_phone || '',
-        guardian_relationship: initialData.guardian_relationship || '',
-        consent_agreed: Boolean(initialData.id),
-      })
-    } else {
-      setFormData({
-        full_name: '',
-        phone: '',
-        dob: '',
-        gender: 'male',
-        province: '',
-        district: '',
-        ward: '',
-        address: '',
-        identity_card_number: '',
-        ethnicity: 'Kinh',
-        occupation: '',
-        health_insurance_code: '',
-        email: '',
-        relationship: 'Bản thân',
-        guardian_name: '',
-        guardian_phone: '',
-        guardian_relationship: '',
-        consent_agreed: false,
-      })
-    }
-    setError('')
-  }, [initialData, isOpen])
-
-  if (!isOpen) return null
 
   // Check if age is under 16
   const isUnder16 = (() => {

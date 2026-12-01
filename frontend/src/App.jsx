@@ -1,5 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom"
-import { AuthProvider } from "@/context/AuthContext"
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from "react-router-dom"
+import { AuthProvider, useAuth } from "@/context/AuthContext"
 import PageLayout from "@/components/layout/PageLayout"
 import ScrollToTop from "@/components/layout/ScrollToTop"
 
@@ -31,6 +31,14 @@ function DoctorBookingEntry() {
   const [params] = useSearchParams()
   const id = params.get('id')
   return <Navigate replace to={id && /^\d+$/.test(id) ? '/doctors/' + id : '/doctors?type=doctor'} />
+}
+
+function AdminRoute() {
+  const { user, loading } = useAuth()
+  if (loading) return <p role="status">Đang kiểm tra đăng nhập…</p>
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin') return <p role="alert">Trang này chỉ dành cho quản trị viên.</p>
+  return <Outlet />
 }
 
 function App() {
@@ -75,9 +83,11 @@ function App() {
             <Route path="/check-in" element={<CheckInPage />} />
 
             {/* 6. Trang quản trị Admin */}
-            <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
-            <Route path="/admin/bookings" element={<AdminBookingsPage />} />
-            <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
+              <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+              <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+            </Route>
 
             {/* Fallback 404 */}
             <Route path="*" element={<NotFoundPage />} />

@@ -18,15 +18,28 @@ class HospitalBookingController extends Controller
 {
     public function hospitals(): JsonResponse
     {
-        return response()->json(['data' => DB::table('hospitals')->whereNull('deleted_at')
-            ->orderBy('name')->get(['id', 'name', 'address', 'city'])]);
+        $exams = DB::table('exam_types as e')->leftJoin('specialties as s', 's.id', '=', 'e.specialty_id')
+            ->whereNull('e.deleted_at')->orderBy('e.name')
+            ->get(['e.hospital_id', 'e.name', 'e.price', 's.name as specialty'])->groupBy('hospital_id');
+        $hospitals = DB::table('hospitals')->whereNull('deleted_at')->orderBy('name')
+            ->get(['id', 'name', 'address', 'city', 'description']);
+        foreach ($hospitals as $hospital) {
+            $hospital->exam_types = $exams->get($hospital->id, collect())->values();
+        }
+
+        return response()->json(['data' => $hospitals]);
     }
 
     public function options(Request $request, int $hospital): JsonResponse
     {
         $record = $this->hospital($hospital);
         $exams = DB::table('exam_types')->where('hospital_id', $hospital)->whereNull('deleted_at')->orderBy('name')->get();
-        $specialties = DB::table('specialties')->whereIn('id', DB::table('slots')->where('owner_type', 'hospital')->where('owner_id', $hospital)->select('specialty_id'))
+        $specialtyIds = $exams->pluck('specialty_id')->filter();
+        if ($exams->contains('specialty_id', null)) {
+            $specialtyIds = $specialtyIds->merge(DB::table('slots')->where('owner_type', 'hospital')
+                ->where('owner_id', $hospital)->where('work_date', '>=', today()->toDateString())->distinct()->pluck('specialty_id'));
+        }
+        $specialties = DB::table('specialties')->whereIn('id', $specialtyIds->unique())
             ->orderBy('name')->get(['id', 'code', 'name']);
         $profiles = DB::table('patient_profiles')->where('user_id', $request->user()->id)->whereNull('deleted_at')
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('patient_consents')->whereColumn('patient_profile_id', 'patient_profiles.id')

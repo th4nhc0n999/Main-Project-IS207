@@ -1,19 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  UserPlus, 
-  ShieldCheck, 
-  Stethoscope, 
-  CheckCircle2, 
-  ArrowRight,
-  AlertCircle
-} from "lucide-react"
+import { User, Mail, Phone, Lock, Eye, EyeOff, UserPlus, ShieldCheck, CheckCircle2, ArrowRight, AlertCircle } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
