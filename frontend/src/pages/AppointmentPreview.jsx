@@ -1,20 +1,6 @@
-import { useState, useMemo, useEffect } from 'react'
-import { Link, useSearchParams, useNavigate } from 'react-router-dom'
-import {
-  ChevronRight,
-  ChevronLeft,
-  ChevronDown,
-  ChevronUp,
-  Sun,
-  Sunset,
-  Hospital,
-  Stethoscope,
-  Plus,
-  Upload,
-  ArrowRight,
-  ShieldCheck,
-  Check,
-} from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChevronRight, ChevronDown, ChevronUp, Sun, Sunset, Plus, ArrowRight, Check } from 'lucide-react'
 import AttachmentUploader from '@/components/AttachmentUploader'
 import ProfileModal from '@/components/ProfileModal'
 import { initialDoctors, initialHospitals } from '@/lib/mockData'
@@ -47,16 +33,15 @@ const mockHours = [
 
 export default function AppointmentPreview({ hospital = false }) {
   const [params] = useSearchParams()
-  const navigate = useNavigate()
   const providers = hospital ? initialHospitals.filter(h => !/phòng khám/i.test(h.name)) : initialDoctors
-  const [providerId, setProviderId] = useState(Number(params.get('id')) || providers[0].id)
+  const [providerId] = useState(Number(params.get('id')) || providers[0].id)
   const provider = providers.find(p => p.id === providerId) || providers[0]
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [providerId])
 
-  const [examId, setExamId] = useState(null)
+  const [examId] = useState(null)
   const exam = provider.exam_types?.find(item => item.id === examId) || provider.exam_types?.[0]
   const [days] = useState(nextDays)
   const [dayIndex, setDayIndex] = useState(0)
@@ -93,12 +78,6 @@ export default function AppointmentPreview({ hospital = false }) {
   const patientName = activeProfile?.full_name || ''
 
   const dateObj = days[dayIndex]
-  const formattedDayTitle = dateObj.toLocaleDateString('vi-VN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-  })
   const shortDateLabel = dateObj.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
   const amount = exam?.price ?? provider.fee ?? 200000
 

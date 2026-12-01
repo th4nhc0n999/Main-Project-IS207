@@ -1,18 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import {
-  QrCode,
-  Smartphone,
-  Copy,
-  Check,
-  Plus,
-  Minus,
-  Clock,
-  ArrowLeft,
-  AlertCircle,
-  RefreshCw,
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Copy, Check, Plus, Minus, Clock, ArrowLeft } from 'lucide-react';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
 
 export function QrPayView({ invoice, onConfirm, onCancel, onBack }) {
   const [selectedApp, setSelectedApp] = useState('banking'); // banking | zalopay | shopeepay

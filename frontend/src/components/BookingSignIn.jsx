@@ -1,5 +1,4 @@
 import { Link, useLocation } from 'react-router-dom'
-import { CalendarDays } from 'lucide-react'
 
 export default function BookingSignIn({ title }) {
   const location = useLocation()

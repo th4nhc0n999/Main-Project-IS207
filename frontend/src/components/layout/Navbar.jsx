@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, CalendarPlus, Check, ChevronDown, HeartPulse, Hospital, Search, Stethoscope } from 'lucide-react'
+import { CalendarDays, CalendarPlus, Check, ChevronDown, Hospital, Search, Stethoscope } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import './navbar.css'

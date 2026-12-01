@@ -1,14 +1,4 @@
-import React from 'react';
-import {
-  CreditCard,
-  QrCode,
-  Wallet,
-  Landmark,
-  CheckCircle2,
-  ChevronRight,
-} from 'lucide-react';
-import { Card, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
+import { CreditCard, QrCode, Wallet, Landmark, ChevronRight } from 'lucide-react';
 
 export function PaymentMethodSelector({ selectedMethod, onSelectMethod }) {
   const methods = [

@@ -1,24 +1,8 @@
-import React, { useState } from 'react';
-import {
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Download,
-  QrCode,
-  Home,
-  Calendar,
-  RotateCcw,
-  FileText,
-  Hospital,
-  User,
-  Phone,
-  ShieldCheck,
-  Printer,
-  ChevronRight,
-} from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, XCircle, Clock, Download, QrCode, Home, Calendar, RotateCcw, Printer } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { Dialog, DialogHeader, DialogTitle, DialogContent } from '../ui/dialog';
+import { Dialog, DialogHeader, DialogTitle } from '../ui/dialog';
 
 export function PaymentResultView({
   status = 'success', // 'success' | 'failed' | 'pending'

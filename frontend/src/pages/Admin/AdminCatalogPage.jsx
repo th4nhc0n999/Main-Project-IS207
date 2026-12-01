@@ -12,17 +12,9 @@ import {
   CheckCircle2, 
   ArrowLeft 
 } from "lucide-react"
-import { 
-  getStoredSpecialties, 
-  saveSpecialties, 
-  getStoredDoctors, 
-  saveDoctors, 
-  getStoredHospitals, 
-  getStoredSlots, 
-  saveSlots,
-  formatCurrency,
-  formatDateVN 
-} from "@/lib/mockData"
+import { formatCurrency, formatDateVN } from "@/lib/mockData"
+import client from "@/api/axiosClient"
+import useApi from "@/api/useApi"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -31,14 +23,27 @@ import { Label } from "@/components/ui/label"
 export default function AdminCatalogPage() {
   const [activeTab, setActiveTab] = useState("specialties") // specialties | doctors | hospitals | slots
 
-  const [specialties, setSpecialties] = useState(() => getStoredSpecialties())
-  const [doctors, setDoctors] = useState(() => getStoredDoctors())
-  const [hospitals] = useState(() => getStoredHospitals())
-  const [slots, setSlots] = useState(() => getStoredSlots())
+  const [revision, refresh] = useState(0)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const specialtyResult = useApi("/admin/specialties", revision)
+  const doctorResult = useApi("/admin/doctors", revision)
+  const hospitalResult = useApi("/hospitals", revision)
+  const examResult = useApi(activeTab === "hospitals" || activeTab === "slots" ? "/admin/exam-types" : null, revision)
+  const slotResult = useApi(activeTab === "slots" ? "/admin/slots" : null, revision)
+  const specialties = specialtyResult.data?.data || []
+  const doctors = (doctorResult.data?.data || []).map(d => ({
+    ...d, specialty_name: d.specialty?.name, fee: d.consultation_fee, experience_years: d.years_experience,
+  }))
+  const hospitals = hospitalResult.data?.data || []
+  const exams = examResult.data?.data || []
+  const slots = slotResult.data?.data || []
+  const [exam, setExam] = useState({ hospital_id: "", specialty_id: "", name: "", price: "" })
+  const loadError = specialtyResult.error || doctorResult.error || hospitalResult.error || examResult.error || slotResult.error
 
   // Modal states
   const [showSpecialtyModal, setShowSpecialtyModal] = useState(false)
-  const [newSpecialty, setNewSpecialty] = useState({ name: "", description: "" })
+  const [newSpecialty, setNewSpecialty] = useState({ code: "", name: "", description: "" })
 
   const [showDoctorModal, setShowDoctorModal] = useState(false)
   const [newDoctor, setNewDoctor] = useState({
@@ -49,104 +54,96 @@ export default function AdminCatalogPage() {
     fee: 350000,
     city: "Hồ Chí Minh",
     address: "Phòng khám MedSi Quận 1",
-    workplace: "Bệnh viện ĐHYD & MedSi Clinic",
     bio: "Bác sĩ có nhiều năm kinh nghiệm trong lĩnh vực khám và điều trị chuyên sâu.",
   })
 
   // Batch slot generator state
   const [slotGenData, setSlotGenData] = useState(() => ({
     owner_type: "doctor",
-    doctor_id: 1,
+    owner_id: "",
+    specialty_id: "",
     work_date: new Date(Date.now() + 86400000 * 2).toISOString().split("T")[0],
     start_time: "08:00",
     end_time: "09:00",
     capacity: 10,
-    period: "morning",
   }))
   const [slotSuccessMsg, setSlotSuccessMsg] = useState("")
 
-  // 1. ADD SPECIALTY
-  const handleAddSpecialty = (e) => {
-    e.preventDefault()
-    if (!newSpecialty.name) return
-    const created = {
-      id: Date.now(),
-      name: newSpecialty.name,
-      description: newSpecialty.description || "Chuyên khoa khám và điều trị chuyên sâu",
-      doctorCount: 0,
-      image: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=300&auto=format&fit=crop&q=80",
+  const hospitalSlot = slotGenData.owner_type === "hospital"
+  const availableSpecialties = specialties.filter(s => exams.some(e =>
+    Number(e.hospital_id) === Number(slotGenData.owner_id) && (e.specialty_id == null || Number(e.specialty_id) === s.id)
+  ))
+
+  async function save(action, onSaved) {
+    if (busy) return
+    setBusy(true)
+    setError("")
+    try {
+      await action()
+      refresh(value => value + 1)
+      onSaved?.()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
     }
-    const updated = [...specialties, created]
-    setSpecialties(updated)
-    saveSpecialties(updated)
-    setShowSpecialtyModal(false)
-    setNewSpecialty({ name: "", description: "" })
   }
 
-  // 2. DELETE SPECIALTY
-  const handleDeleteSpecialty = (id) => {
+  function handleAddSpecialty(event) {
+    event.preventDefault()
+    return save(() => client.post("/admin/specialties", newSpecialty), () => {
+      setShowSpecialtyModal(false)
+      setNewSpecialty({ code: "", name: "", description: "" })
+    })
+  }
+
+  function handleDeleteSpecialty(id) {
     if (window.confirm("Bạn có chắc muốn xóa chuyên khoa này?")) {
-      const updated = specialties.filter(s => s.id !== id)
-      setSpecialties(updated)
-      saveSpecialties(updated)
+      return save(() => client.delete("/admin/specialties/" + id))
     }
   }
 
-  // 3. ADD DOCTOR
-  const handleAddDoctor = (e) => {
-    e.preventDefault()
-    if (!newDoctor.name) return
-    const targetSpec = specialties.find(s => s.id === Number(newDoctor.specialty_id))
-    const created = {
-      ...newDoctor,
-      id: Date.now(),
-      specialty_id: Number(newDoctor.specialty_id),
-      specialty_name: targetSpec?.name || "Đa khoa",
-      experience_years: Number(newDoctor.experience_years),
-      fee: Number(newDoctor.fee),
-      rating: 5.0,
-      reviews_count: 0,
-      avatar: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80",
-    }
-    const updated = [created, ...doctors]
-    setDoctors(updated)
-    saveDoctors(updated)
-    setShowDoctorModal(false)
+  function handleAddDoctor(event) {
+    event.preventDefault()
+    const { fee, experience_years, ...data } = newDoctor
+    return save(() => client.post("/admin/doctors", {
+      ...data, consultation_fee: Number(fee), years_experience: Number(experience_years),
+    }), () => setShowDoctorModal(false))
   }
 
-  // 4. DELETE DOCTOR
-  const handleDeleteDoctor = (id) => {
+  function handleDeleteDoctor(id) {
     if (window.confirm("Bạn có chắc muốn xóa hồ sơ bác sĩ này?")) {
-      const updated = doctors.filter(d => d.id !== id)
-      setDoctors(updated)
-      saveDoctors(updated)
+      return save(() => client.delete("/admin/doctors/" + id))
     }
   }
 
-  // 5. GENERATE SLOT
-  const handleGenerateSlot = (e) => {
-    e.preventDefault()
-    const newSlot = {
-      id: Date.now(),
-      owner_type: slotGenData.owner_type,
-      owner_id: Number(slotGenData.doctor_id),
-      work_date: slotGenData.work_date,
-      start_time: slotGenData.start_time,
-      end_time: slotGenData.end_time,
-      period: slotGenData.period,
-      capacity: Number(slotGenData.capacity),
-      booked_count: 0,
-      status: "available",
+  function handleAddExam(event) {
+    event.preventDefault()
+    return save(() => client.post("/admin/exam-types", exam), () =>
+      setExam(current => ({ ...current, name: "", price: "" }))
+    )
+  }
+
+  function handleGenerateSlot(event) {
+    event.preventDefault()
+    setSlotSuccessMsg("")
+    const { owner_id, owner_type, specialty_id, work_date, start_time, end_time, capacity } = slotGenData
+    if (end_time <= start_time) {
+      setError("Giờ kết thúc phải sau giờ bắt đầu trong cùng ngày.")
+      return
     }
-    const updated = [newSlot, ...slots]
-    setSlots(updated)
-    saveSlots(updated)
-    setSlotSuccessMsg(`Khởi tạo khung giờ ${slotGenData.start_time} - ${slotGenData.end_time} (${formatDateVN(slotGenData.work_date)}) thành công!`)
-    setTimeout(() => setSlotSuccessMsg(""), 4000)
+    const data = { work_date, start_time, end_time, capacity: Number(capacity) }
+    const doctor = doctors.find(d => d.id === Number(owner_id))
+    if (!hospitalSlot && !doctor) return
+    return save(() => hospitalSlot
+      ? client.post(`/hospitals/${owner_id}/slots`, { ...data, specialty_id: Number(specialty_id) })
+      : client.post("/admin/slots", { ...data, owner_type, owner_id: Number(owner_id), specialty_id: doctor.specialty_id }),
+    () => setSlotSuccessMsg("Đã lưu khung giờ lên hệ thống."))
   }
 
   return (
     <div className="min-h-screen bg-background pb-16">
+      {(error || loadError) && <p role="alert" className="mx-auto max-w-7xl p-4 text-red-700">{error || loadError}</p>}
       {/* Top Banner */}
       <div className="bg-sage-900 text-white py-8 px-4 sm:px-6 lg:px-8 shadow-inner">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -347,24 +344,35 @@ export default function AdminCatalogPage() {
         {activeTab === "hospitals" && (
           <div className="space-y-4">
             <h2 className="text-base font-bold text-slate-900">Bệnh Viện & Gói Khám Cung Cấp</h2>
+            <form onSubmit={handleAddExam} className="flex flex-wrap items-end gap-3 rounded-xl border bg-white p-4">
+              <label>Bệnh viện<select required className="block rounded border p-2" value={exam.hospital_id} onChange={event => setExam({ ...exam, hospital_id: event.target.value })}>
+                <option value="">Chọn bệnh viện</option>
+                {hospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </select></label>
+              <label>Chuyên khoa<select required className="block rounded border p-2" value={exam.specialty_id} onChange={event => setExam({ ...exam, specialty_id: event.target.value })}>
+                <option value="">Chọn chuyên khoa</option>
+                {specialties.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select></label>
+              <label>Tên gói khám<Input required maxLength={150} value={exam.name} onChange={event => setExam({ ...exam, name: event.target.value })}/></label>
+              <label>Phí khám (đ)<Input required type="number" min="0" value={exam.price} onChange={event => setExam({ ...exam, price: event.target.value })}/></label>
+              <Button type="submit" disabled={busy}>Thêm gói khám theo chuyên khoa</Button>
+            </form>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {hospitals.map((hosp) => (
                 <div key={hosp.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
                   <div className="flex items-start gap-4">
-                    <img src={hosp.image} alt={hosp.name} className="w-20 h-20 rounded-xl object-cover shrink-0" />
                     <div>
                       <h3 className="font-bold text-slate-900 text-sm">{hosp.name}</h3>
                       <p className="text-xs text-slate-500 mt-0.5">{hosp.address}</p>
-                      <p className="text-xs text-sage-600 font-semibold mt-1">Hotline: {hosp.hotline}</p>
                     </div>
                   </div>
 
                   <div className="pt-3 border-t border-slate-100">
                     <p className="text-xs font-bold text-slate-700 mb-2">Bảng giá dịch vụ khám:</p>
                     <div className="space-y-1.5">
-                      {hosp.exam_types.map((e) => (
+                      {exams.filter(e => Number(e.hospital_id) === hosp.id).map((e) => (
                         <div key={e.id} className="flex justify-between items-center text-xs p-2 rounded-lg bg-slate-50">
-                          <span className="text-slate-700 font-medium">{e.name}</span>
+                          <span className="text-slate-700 font-medium">{e.name}{e.specialty?.name && ` · ${e.specialty.name}`}</span>
                           <strong className="text-sage-600 font-bold">{formatCurrency(e.price)}</strong>
                         </div>
                       ))}
@@ -387,7 +395,7 @@ export default function AdminCatalogPage() {
                   <span>Tạo Khung Giờ Khám Mới (Slot Generator)</span>
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Khởi tạo khung giờ làm việc theo ca sáng/chiều và giới hạn sức chứa (capacity).
+                  Chọn giờ làm việc của bác sĩ hoặc bệnh viện và số lượt khám tối đa.
                 </p>
               </div>
 
@@ -399,25 +407,30 @@ export default function AdminCatalogPage() {
               )}
 
               <form onSubmit={handleGenerateSlot} className="space-y-4 text-xs">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Chọn Bác Sĩ đảm nhận</Label>
-                  <select
-                    value={slotGenData.doctor_id}
-                    onChange={(e) => setSlotGenData({ ...slotGenData, doctor_id: e.target.value })}
-                    className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                  >
-                    {doctors.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} — {d.specialty_name} ({d.city})
-                      </option>
-                    ))}
+                <label className="block">Đối tượng mở ca
+                  <select className="block w-full rounded border p-2" value={slotGenData.owner_type} onChange={event => setSlotGenData({ ...slotGenData, owner_type: event.target.value, owner_id: "", specialty_id: "" })}>
+                    <option value="doctor">Bác sĩ</option><option value="hospital">Bệnh viện</option>
                   </select>
-                </div>
+                </label>
+                <label className="block">{hospitalSlot ? "Bệnh viện mở ca" : "Bác sĩ đảm nhận"}
+                  <select required className="block w-full rounded border p-2" value={slotGenData.owner_id} onChange={event => setSlotGenData({ ...slotGenData, owner_id: event.target.value, specialty_id: "" })}>
+                    <option value="">Chọn cơ sở hoặc bác sĩ</option>
+                    {(hospitalSlot ? hospitals : doctors).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                {hospitalSlot && <label className="block">Chuyên khoa mở ca
+                  <select required className="block w-full rounded border p-2" value={slotGenData.specialty_id} onChange={event => setSlotGenData({ ...slotGenData, specialty_id: event.target.value })}>
+                    <option value="">Chọn chuyên khoa</option>
+                    {availableSpecialties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  {slotGenData.owner_id && !availableSpecialties.length && <small>Thêm gói khám cho bệnh viện trước khi mở ca.</small>}
+                </label>}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Ngày làm việc (work_date)</Label>
+                    <Label htmlFor="slot-date" className="text-xs font-semibold">Ngày làm việc (work_date)</Label>
                     <Input
+                      id="slot-date"
                       type="date"
                       required
                       value={slotGenData.work_date}
@@ -426,8 +439,9 @@ export default function AdminCatalogPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Sức chứa tối đa (Capacity)</Label>
+                    <Label htmlFor="slot-capacity" className="text-xs font-semibold">Sức chứa tối đa (Capacity)</Label>
                     <Input
+                      id="slot-capacity"
                       type="number"
                       min={1}
                       max={50}
@@ -441,8 +455,9 @@ export default function AdminCatalogPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Giờ bắt đầu (start_time)</Label>
+                    <Label htmlFor="slot-start" className="text-xs font-semibold">Giờ bắt đầu (start_time)</Label>
                     <Input
+                      id="slot-start"
                       type="time"
                       required
                       value={slotGenData.start_time}
@@ -451,8 +466,9 @@ export default function AdminCatalogPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Giờ kết thúc (end_time)</Label>
+                    <Label htmlFor="slot-end" className="text-xs font-semibold">Giờ kết thúc (end_time)</Label>
                     <Input
+                      id="slot-end"
                       type="time"
                       required
                       value={slotGenData.end_time}
@@ -462,7 +478,7 @@ export default function AdminCatalogPage() {
                   </div>
                 </div>
 
-                <Button type="submit" className="w-full h-11 bg-sage-600 hover:bg-sage-700 text-white font-bold text-xs mt-2">
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-sage-600 hover:bg-sage-700 text-white font-bold text-xs mt-2">
                   <Plus className="w-4 h-4 mr-1" />
                   Khởi Tạo Khung Giờ Ngay
                 </Button>
@@ -481,7 +497,7 @@ export default function AdminCatalogPage() {
                       <span className="font-bold text-slate-800">
                         {s.start_time} - {s.end_time}
                       </span>
-                      <span className="text-slate-500 ml-2">({formatDateVN(s.work_date)})</span>
+                      <span className="text-slate-500 ml-2">({formatDateVN(s.work_date?.slice(0, 10))})</span>
                     </div>
                     <Badge variant={s.status === "full" ? "danger" : "success"} className="text-[10px]">
                       {s.booked_count} / {s.capacity} chỗ ({s.status === "full" ? "Đầy" : "Còn trống"})
@@ -501,6 +517,7 @@ export default function AdminCatalogPage() {
             <h3 className="font-bold text-slate-900 text-base">Thêm Chuyên Khoa Mới</h3>
             <form onSubmit={handleAddSpecialty} className="space-y-3 text-xs">
               <div className="space-y-1">
+                <label>Mã chuyên khoa<Input required maxLength={10} value={newSpecialty.code} onChange={event => setNewSpecialty({ ...newSpecialty, code: event.target.value })}/></label>
                 <Label className="text-xs">Tên chuyên khoa <span className="text-rose-500">*</span></Label>
                 <Input
                   required
@@ -523,7 +540,7 @@ export default function AdminCatalogPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowSpecialtyModal(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" size="sm" className="bg-sage-600 text-white">
+                <Button type="submit" disabled={busy} size="sm" className="bg-sage-600 text-white">
                   Thêm Chuyên Khoa
                 </Button>
               </div>
@@ -617,7 +634,7 @@ export default function AdminCatalogPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowDoctorModal(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" size="sm" className="bg-sage-600 text-white">
+                <Button type="submit" disabled={busy} size="sm" className="bg-sage-600 text-white">
                   Lưu Bác Sĩ
                 </Button>
               </div>
