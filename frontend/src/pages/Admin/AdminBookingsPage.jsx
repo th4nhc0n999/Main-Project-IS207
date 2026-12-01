@@ -7,7 +7,8 @@ import {
   XCircle, 
   Clock, 
   Eye, 
-  Database 
+  Database,
+  BarChart3
 } from "lucide-react"
 import { 
   getStoredBookings, 
@@ -144,6 +145,12 @@ export default function AdminBookingsPage() {
               <Link to="/admin/catalog">
                 <Database className="w-4 h-4 mr-1.5 text-amber-400" />
                 <span>Quản Lý Danh Mục & Slots</span>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
+              <Link to="/admin/reports">
+                <BarChart3 className="w-4 h-4 mr-1.5 text-emerald-400" />
+                <span>Báo Cáo</span>
               </Link>
             </Button>
           </div>

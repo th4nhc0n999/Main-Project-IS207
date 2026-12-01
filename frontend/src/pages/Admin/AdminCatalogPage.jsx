@@ -10,7 +10,8 @@ import {
   Plus, 
   Trash2, 
   CheckCircle2, 
-  ArrowLeft 
+  ArrowLeft,
+  BarChart3
 } from "lucide-react"
 import { 
   getStoredSpecialties, 
@@ -171,6 +172,12 @@ export default function AdminCatalogPage() {
               <Link to="/admin/bookings">
                 <ArrowLeft className="w-4 h-4 mr-1.5 text-amber-400" />
                 <span>Quay Lại Quản Lý Lịch Hẹn</span>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
+              <Link to="/admin/reports">
+                <BarChart3 className="w-4 h-4 mr-1.5 text-emerald-400" />
+                <span>Báo Cáo</span>
               </Link>
             </Button>
           </div>

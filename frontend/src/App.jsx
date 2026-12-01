@@ -20,6 +20,7 @@ import TicketPage from "@/pages/TicketPage"
 import CheckInPage from "@/pages/CheckInPage"
 import AdminBookingsPage from "@/pages/Admin/AdminBookingsPage"
 import AdminCatalogPage from "@/pages/Admin/AdminCatalogPage"
+import AdminReportsPage from "@/pages/Admin/AdminReportsPage"
 import NotFoundPage from "@/pages/NotFoundPage"
 
 function MyBookingsRoute() {
@@ -78,6 +79,7 @@ function App() {
             <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
             <Route path="/admin/bookings" element={<AdminBookingsPage />} />
             <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+            <Route path="/admin/reports" element={<AdminReportsPage />} />
 
             {/* Fallback 404 */}
             <Route path="*" element={<NotFoundPage />} />
