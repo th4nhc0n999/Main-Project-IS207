@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Enums\BookingStatus;
 use App\Exceptions\Booking\InvalidBookingTransitionException;
@@ -324,6 +325,10 @@ class BookingStateMachine
         ?Slot $slot = null
     ): void {
         $role = $actor instanceof User ? (string) $actor->role : $actor;
+        if ($role === 'admin' && in_array($event, [BookingEvent::T02, BookingEvent::T05, BookingEvent::T06], true)
+            && ! config('payment.demo_gateway.enabled', false)) {
+            throw new InvalidBookingTransitionException('Chỉ duyệt thay hoặc mô phỏng thanh toán trong chế độ demo.');
+        }
         $allowed = match ($event) {
             BookingEvent::T01, BookingEvent::T04, BookingEvent::T08 => ['patient', 'admin'],
             BookingEvent::T02 => ['system', 'gateway', 'admin'],
@@ -385,6 +390,11 @@ class BookingStateMachine
 
         if ($event === BookingEvent::T09 && $slot->work_date->toDateString() !== now()->toDateString()) {
             throw new InvalidBookingTransitionException('Chỉ check-in đúng ngày khám.');
+        }
+
+        if ($event === BookingEvent::T12 && $booking->booking_type === 'hospital'
+            && ! config('payment.demo_gateway.enabled', false)) {
+            throw new InvalidBookingTransitionException('Lịch bệnh viện chỉ ghi completed trong chế độ demo.');
         }
 
         if ($event === BookingEvent::T11) {
@@ -715,17 +725,31 @@ class BookingStateMachine
         string $newStatus,
         array $context
     ): void {
-        DB::table('audit_logs')->insert([
-            'actor_id' => $actor instanceof User ? $actor->getKey() : null,
-            'actor_type' => $actor instanceof User ? 'user' : $actor,
-            'action' => $event->value,
-            'entity_type' => 'booking',
-            'entity_id' => $booking->getKey(),
-            'reason' => isset($context['reason']) ? mb_substr((string) $context['reason'], 0, 255) : null,
-            'changes' => json_encode(['from' => $oldStatus, 'to' => $newStatus], JSON_THROW_ON_ERROR),
-            'ip_address' => $context['ip_address'] ?? null,
-            'occurred_at' => now(),
-        ]);
+        $logger = app(AuditLogger::class);
+        $changes = ['event' => $event->value, 'booking_id' => $booking->id,
+            'from' => $oldStatus, 'to' => $newStatus, 'status' => $newStatus];
+        if ($actor instanceof User) {
+            $changes['actor_role'] = $actor->role;
+        }
+        if (isset($context['reason_code'])) {
+            $changes['reason_code'] = $context['reason_code'];
+        }
+        $logger->log($event->value, 'booking', $booking->id, $actor, $changes,
+            $context['reason'] ?? null, $context['ip_address'] ?? null);
+        $auditEvent = match ($event) {
+            BookingEvent::T01 => AuditEvent::AU_10,
+            BookingEvent::T04, BookingEvent::T08, BookingEvent::T10, BookingEvent::T13 => AuditEvent::AU_11,
+            BookingEvent::T05, BookingEvent::T06 => AuditEvent::AU_12,
+            BookingEvent::T03, BookingEvent::T07 => AuditEvent::AU_13,
+            BookingEvent::T09 => AuditEvent::AU_14,
+            BookingEvent::T12 => AuditEvent::AU_15,
+            BookingEvent::T11 => AuditEvent::AU_16,
+            default => null,
+        };
+        if ($auditEvent) {
+            $logger->log($auditEvent, 'booking', $booking->id, $actor, $changes,
+                $context['reason'] ?? null, $context['ip_address'] ?? null);
+        }
     }
 
     private function doctorOwnsBooking(Booking $booking, User $actor): bool

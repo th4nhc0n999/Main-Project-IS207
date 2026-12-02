@@ -2,19 +2,18 @@
 
 namespace App\Services\Admin;
 
+use App\Enums\BookingEvent;
 use App\Models\Booking;
 use App\Models\User;
-use Exception;
+use App\Services\BookingStateMachine;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 
 class BookingAdminService
 {
     /**
      * Lấy danh sách lịch hẹn, có thể lọc theo nhiều tiêu chí.
      *
-     * @param array $filters [status, booking_type, doctor_id, hospital_id, from_date, to_date]
-     * @return Collection
+     * @param  array  $filters  [status, booking_type, doctor_id, hospital_id, from_date, to_date]
      */
     public function list(array $filters = []): Collection
     {
@@ -28,27 +27,27 @@ class BookingAdminService
             'payment',
         ]);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['booking_type'])) {
+        if (! empty($filters['booking_type'])) {
             $query->where('booking_type', $filters['booking_type']);
         }
 
-        if (!empty($filters['doctor_id'])) {
+        if (! empty($filters['doctor_id'])) {
             $query->where('doctor_id', $filters['doctor_id']);
         }
 
-        if (!empty($filters['hospital_id'])) {
+        if (! empty($filters['hospital_id'])) {
             $query->where('hospital_id', $filters['hospital_id']);
         }
 
-        if (!empty($filters['from_date'])) {
+        if (! empty($filters['from_date'])) {
             $query->whereDate('created_at', '>=', $filters['from_date']);
         }
 
-        if (!empty($filters['to_date'])) {
+        if (! empty($filters['to_date'])) {
             $query->whereDate('created_at', '<=', $filters['to_date']);
         }
 
@@ -74,61 +73,32 @@ class BookingAdminService
     /**
      * Cập nhật trạng thái booking (Admin duyệt / từ chối / hoàn thành).
      *
-     * @param int    $id
-     * @param string $status (confirmed|rejected|cancelled|completed)
-     * @param string|null $note
-     * @return Booking
+     * @param  string  $status  (confirmed|rejected|cancelled|completed)
      */
     public function updateStatus(int $id, string $status, ?string $note = null): Booking
     {
-        $allowed = ['confirmed', 'rejected', 'cancelled', 'completed'];
-        if (!in_array($status, $allowed)) {
-            throw new Exception("Trạng thái '{$status}' không hợp lệ. Chỉ chấp nhận: " . implode(', ', $allowed) . '.');
+        $admin = auth()->user();
+        abort_unless($admin?->role === 'admin', 403);
+        if (trim((string) $note) === '') {
+            throw new \InvalidArgumentException('Thao tác thủ công bắt buộc có lý do.');
         }
+        $booking = Booking::findOrFail($id);
+        $event = match ($status) {
+            'confirmed' => BookingEvent::T05,
+            'rejected' => BookingEvent::T06,
+            'checked_in' => BookingEvent::T09,
+            'completed' => BookingEvent::T12,
+            'no_show' => BookingEvent::T11,
+            'cancelled' => match ($booking->status->value) {
+                'pending_payment' => BookingEvent::T04,
+                'pending_approval' => BookingEvent::T08,
+                'checked_in' => BookingEvent::T13,
+                default => BookingEvent::T10,
+            },
+            default => throw new \InvalidArgumentException('Trạng thái không hợp lệ.'),
+        };
 
-        return DB::transaction(function () use ($id, $status, $note) {
-            $booking = Booking::with('slot')->findOrFail($id);
-            $oldStatus = $booking->status;
-
-            // Kiểm tra luồng chuyển trạng thái hợp lệ
-            $validTransitions = [
-                'pending'         => ['confirmed', 'rejected', 'cancelled'],
-                'pending_payment' => ['confirmed', 'rejected', 'cancelled'],
-                'confirmed'       => ['completed', 'cancelled'],
-            ];
-
-            $allowedFromCurrent = $validTransitions[$oldStatus] ?? [];
-            if (!in_array($status, $allowedFromCurrent)) {
-                throw new Exception("Không thể chuyển từ '{$oldStatus}' sang '{$status}'.");
-            }
-
-            $booking->status = $status;
-            if ($note !== null) {
-                $booking->note = $note;
-            }
-            $booking->save();
-
-            // Cập nhật booked_count trên slot nếu hủy/từ chối
-            if (in_array($status, ['rejected', 'cancelled']) && $booking->slot) {
-                $slot = $booking->slot;
-                if ($slot->booked_count > 0) {
-                    $slot->booked_count -= 1;
-                    // Mở lại slot nếu vừa giảm từ full
-                    if ($slot->status === 'full') {
-                        $slot->status = 'available';
-                    }
-                    $slot->save();
-                }
-            }
-
-            return $booking->load([
-                'user',
-                'patientProfile',
-                'doctor.specialty',
-                'hospital',
-                'slot',
-            ]);
-        });
+        return app(BookingStateMachine::class)->apply($booking, $event, $admin, ['reason' => $note]);
     }
 
     /**
@@ -137,13 +107,13 @@ class BookingAdminService
     public function getDashboardStats(): array
     {
         return [
-            'total_bookings'     => Booking::count(),
-            'pending_bookings'   => Booking::where('status', 'pending')->count(),
+            'total_bookings' => Booking::count(),
+            'pending_bookings' => Booking::where('status', 'pending')->count(),
             'confirmed_bookings' => Booking::where('status', 'confirmed')->count(),
             'completed_bookings' => Booking::where('status', 'completed')->count(),
             'cancelled_bookings' => Booking::whereIn('status', ['cancelled', 'rejected'])->count(),
-            'total_users'        => User::count(),
-            'total_patients'     => User::where('role', 'patient')->count(),
+            'total_users' => User::count(),
+            'total_patients' => User::where('role', 'patient')->count(),
         ];
     }
 }

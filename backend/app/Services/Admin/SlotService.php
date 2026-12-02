@@ -2,7 +2,9 @@
 
 namespace App\Services\Admin;
 
+use App\Enums\AuditEvent;
 use App\Models\Slot;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -46,7 +48,12 @@ class SlotService
         $data['booked_count'] = 0;
         $data['status'] = $data['status'] ?? 'available';
 
-        return Slot::create($data);
+        return DB::transaction(function () use ($data) {
+            $slot = Slot::create($data);
+            $this->audit($slot, 'created');
+
+            return $slot;
+        });
     }
 
     public function createBatch(array $payload): Collection
@@ -67,10 +74,13 @@ class SlotService
 
     public function update(int $id, array $data): Slot
     {
-        $slot = Slot::findOrFail($id);
-        $slot->update($data);
+        return DB::transaction(function () use ($id, $data) {
+            $slot = Slot::query()->lockForUpdate()->findOrFail($id);
+            $slot->update($data);
+            $this->audit($slot, 'updated');
 
-        return $slot;
+            return $slot;
+        });
     }
 
     public function delete(int $id): void
@@ -79,15 +89,27 @@ class SlotService
         if ($slot->booked_count > 0) {
             throw new InvalidArgumentException('Không thể xóa khung giờ đã có người đặt.');
         }
-        $slot->delete();
+        DB::transaction(function () use ($slot) {
+            $this->audit($slot, 'deleted');
+            $slot->delete();
+        });
     }
 
     public function toggleBlock(int $id): Slot
     {
-        $slot = Slot::findOrFail($id);
-        $slot->status = $slot->status === 'blocked' ? 'available' : 'blocked';
-        $slot->save();
+        return DB::transaction(function () use ($id) {
+            $slot = Slot::query()->lockForUpdate()->findOrFail($id);
+            $slot->status = $slot->status === 'blocked' ? 'available' : 'blocked';
+            $slot->save();
+            $this->audit($slot, 'toggled');
 
-        return $slot;
+            return $slot;
+        });
+    }
+
+    private function audit(Slot $slot, string $event): void
+    {
+        app(AuditLogger::class)->log(AuditEvent::AU_19,
+            'slot', $slot->id, auth()->user(), ['event' => $event, 'capacity' => $slot->capacity, 'status' => $slot->status]);
     }
 }

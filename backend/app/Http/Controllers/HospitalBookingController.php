@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Enums\BookingStatus;
+use App\Exceptions\Booking\InvalidBookingTransitionException;
 use App\Models\Booking;
 use App\Models\Slot;
+use App\Services\AuditLogger;
 use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -99,7 +102,11 @@ class HospitalBookingController extends Controller
                 throw ValidationException::withMessages(['start_time' => 'Ca khám đã tồn tại cho chuyên khoa này.']);
             }
 
-            return Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            $slot = Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            app(AuditLogger::class)->log(AuditEvent::AU_19, 'slot', $slot->id, auth()->user(),
+                ['capacity' => $slot->capacity, 'status' => $slot->status]);
+
+            return $slot;
         });
 
         return response()->json(['data' => $slot], 201);
@@ -161,7 +168,7 @@ class HospitalBookingController extends Controller
                 'reason' => $reason,
                 'ip_address' => $request->ip(),
             ]);
-        } catch (\App\Exceptions\Booking\InvalidBookingTransitionException $e) {
+        } catch (InvalidBookingTransitionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 

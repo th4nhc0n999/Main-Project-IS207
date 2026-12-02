@@ -43,6 +43,7 @@ class BookingReadService
                 ->value('transaction_code');
             $booking['payment']['grace_minutes'] = (int) config('medsi.grace_minutes');
         }
+
         return $booking;
     }
 

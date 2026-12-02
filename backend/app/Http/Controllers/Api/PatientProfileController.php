@@ -24,6 +24,7 @@ class PatientProfileController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $profiles = $this->profileService->listProfiles($request->user());
+
         return PatientProfileResource::collection($profiles);
     }
 
@@ -32,7 +33,7 @@ class PatientProfileController extends Controller
      */
     public function show(Request $request, PatientProfile $patientProfile): JsonResponse|PatientProfileResource
     {
-        if ($patientProfile->user_id !== $request->user()?->id && $request->user()?->role !== 'admin') {
+        if (! $request->user()->can('view', $patientProfile)) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -62,6 +63,7 @@ class PatientProfileController extends Controller
     public function update(UpdatePatientProfileRequest $request, PatientProfile $patientProfile): PatientProfileResource
     {
         $updated = $this->profileService->updateProfile($patientProfile, $request->validated());
+
         return new PatientProfileResource($updated);
     }
 
@@ -70,7 +72,7 @@ class PatientProfileController extends Controller
      */
     public function destroy(Request $request, PatientProfile $patientProfile): JsonResponse
     {
-        if ($patientProfile->user_id !== $request->user()?->id && $request->user()?->role !== 'admin') {
+        if (! $request->user()->can('delete', $patientProfile)) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
