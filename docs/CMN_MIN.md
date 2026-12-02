@@ -1,6 +1,7 @@
 # Biên Bản Họp Sprint 4 & Nhật Ký Phỏng Vấn Người Dùng (CMN_MIN) - MedSi
 
 - **Mã việc:** S4-14
+- **Xác nhận nguồn:** Người giao việc xác nhận nội dung biên bản và cả hai nhật ký phỏng vấn trong phiên làm việc ngày 02/12/2026. Các kết quả nghiệm thu bên dưới là ghi nhận của các buổi họp; kết quả chạy lại mã hiện tại nằm trong S4_AUTH_HANDOFF.md.
 - **Thực hiện:** Công (Thư ký Sprint & Phụ trách Luồng Xác thực/Admin)
 - **Dự án:** MedSi - Hệ thống đặt lịch khám trực tuyến
 

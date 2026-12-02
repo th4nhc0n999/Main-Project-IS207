@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Builders\AppendOnlyBuilder;
+use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +35,30 @@ class AuditLog extends Model
             'changes' => 'array',
             'occurred_at' => 'datetime',
         ];
+    }
+
+    public function newEloquentBuilder($query)
+    {
+        return new AppendOnlyBuilder($query);
+    }
+
+    protected function performInsert(Builder $query)
+    {
+        $logger = app(AuditLogger::class);
+        $this->changes = $logger->sanitizeData($this->changes ?? []);
+        $this->reason = $this->reason === null ? null : $logger->sanitizeText($this->reason);
+
+        return parent::performInsert($query);
+    }
+
+    protected function performUpdate(Builder $query)
+    {
+        throw new \LogicException('Audit logs are append-only.');
+    }
+
+    public function delete()
+    {
+        throw new \LogicException('Audit logs are append-only.');
     }
 
     public function actor(): BelongsTo

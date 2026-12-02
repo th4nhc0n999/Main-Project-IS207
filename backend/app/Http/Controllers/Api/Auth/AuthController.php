@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,47 +28,49 @@ class AuthController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => strtolower(trim($validated['email'])),
-            'password' => Hash::make($validated['password']),
-            'phone' => $validated['phone'] ?? null,
-            'role' => 'patient',
-            'status' => UserStatus::ACTIVE,
-            'hospital_id' => null,
-            'failed_login_count' => 0,
-        ]);
+        return DB::transaction(function () use ($validated, $auditLogger) {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => strtolower(trim($validated['email'])),
+                'password' => Hash::make($validated['password']),
+                'phone' => $validated['phone'] ?? null,
+                'role' => 'patient',
+                'status' => UserStatus::ACTIVE,
+                'hospital_id' => null,
+                'failed_login_count' => 0,
+            ]);
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+            $token = $user->createToken('auth-token')->plainTextToken;
 
-        $auditLogger->log(
-            AuditEvent::AU_01,
-            'user',
-            $user->id,
-            $user,
-            ['email' => $user->email, 'role' => 'patient'],
-            'Bệnh nhân đăng ký tài khoản mới'
-        );
+            $auditLogger->log(
+                AuditEvent::AU_01,
+                'user',
+                $user->id,
+                $user,
+                ['email' => $user->email, 'role' => 'patient'],
+                'Bệnh nhân đăng ký tài khoản mới'
+            );
 
-        $userData = [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'phone' => $user->phone,
-            'role' => $user->role,
-            'status' => 'active',
-            'hospital_id' => null,
-        ];
+            $userData = [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'role' => $user->role,
+                'status' => 'active',
+                'hospital_id' => null,
+            ];
 
-        return response()->json([
-            'message' => 'Đăng ký tài khoản thành công.',
-            'token' => $token,
-            'user' => $userData,
-            'data' => [
+            return response()->json([
+                'message' => 'Đăng ký tài khoản thành công.',
                 'token' => $token,
                 'user' => $userData,
-            ],
-        ], Response::HTTP_CREATED);
+                'data' => [
+                    'token' => $token,
+                    'user' => $userData,
+                ],
+            ], Response::HTTP_CREATED);
+        });
     }
 
     /**
@@ -81,143 +84,73 @@ class AuthController extends Controller
         ]);
 
         $email = strtolower(trim($validated['email']));
-        $rateLimitKey = 'login_rate:'.md5($email);
-        $user = User::query()->where('email', $email)->first();
+        $key = 'login_rate:'.md5($email);
 
-        // Check if user is locked
-        if ($user) {
-            $userStatus = $user->status instanceof UserStatus ? $user->status : UserStatus::from((string) $user->status);
+        return DB::transaction(function () use ($email, $key, $validated, $auditLogger) {
+            $user = User::query()->where('email', $email)->lockForUpdate()->first();
+            $correctPassword = $user && Hash::check($validated['password'], $user->password);
+            $generic = fn () => response()->json(['message' => 'Thông tin đăng nhập không chính xác.'], 401);
+            if ($user?->status === UserStatus::DISABLED) {
+                $auditLogger->log(AuditEvent::AU_03, 'user', $user->id, 'system', ['event' => 'login_denied']);
 
-            if ($userStatus === UserStatus::LOCKED) {
-                if ($user->locked_until && now()->lt($user->locked_until)) {
-                    $remainingMinutes = (int) ceil(now()->diffInSeconds($user->locked_until) / 60);
+                return $generic();
+            }
+            if ($user?->status === UserStatus::LOCKED) {
+                if (! $user->locked_until || now()->lt($user->locked_until)) {
+                    $auditLogger->log(AuditEvent::AU_03, 'user', $user->id, 'system', ['event' => 'locked_login_denied']);
+                    if (! $correctPassword) {
+                        return $generic();
+                    }
+                    $minutes = $user->locked_until ? max(1, (int) ceil(now()->diffInSeconds($user->locked_until) / 60)) : 15;
 
-                    $auditLogger->log(
-                        AuditEvent::AU_03,
-                        'user',
-                        $user->id,
-                        $user,
-                        ['email' => $email, 'remaining_minutes' => $remainingMinutes],
-                        'Thử đăng nhập khi tài khoản đang bị khóa'
-                    );
-
-                    return response()->json([
-                        'message' => "Tài khoản đang bị tạm khóa. Vui lòng thử lại sau {$remainingMinutes} phút.",
-                        'status' => 'locked',
-                        'remaining_minutes' => $remainingMinutes,
-                    ], Response::HTTP_FORBIDDEN);
+                    return response()->json(['message' => "Tài khoản đang bị tạm khóa. Vui lòng thử lại sau {$minutes} phút.",
+                        'status' => 'locked', 'remaining_minutes' => $minutes], 403);
                 }
-
-                // Lock time has expired: auto-unlock
-                $user->status = UserStatus::ACTIVE;
+                // Preserve first-login activation across a temporary lock using its audit evidence.
+                $lastLock = DB::table('audit_logs')->where('action', AuditEvent::AU_03->value)
+                    ->where('entity_type', 'user')->where('entity_id', $user->id)
+                    ->where('changes->event', 'account_locked')->latest('id')->value('changes');
+                $previous = $lastLock ? (json_decode($lastLock, true)['previous_status'] ?? 'active') : 'active';
+                $user->status = $previous === 'pending' ? UserStatus::PENDING : UserStatus::ACTIVE;
                 $user->locked_until = null;
                 $user->failed_login_count = 0;
                 $user->save();
-                RateLimiter::clear($rateLimitKey);
+                RateLimiter::clear($key);
             }
-
-            if ($userStatus === UserStatus::DISABLED) {
-                return response()->json([
-                    'message' => 'Tài khoản đã bị vô hiệu hóa.',
-                    'status' => 'disabled',
-                ], Response::HTTP_FORBIDDEN);
-            }
-        }
-
-        // Validate password
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
-            RateLimiter::hit($rateLimitKey, (int) config('medsi.login_window_seconds', 60));
-            $attempts = RateLimiter::attempts($rateLimitKey);
-
-            if ($user) {
-                $user->failed_login_count = ((int) $user->failed_login_count) + 1;
-
-                if ($attempts >= (int) config('medsi.login_max_attempts', 5) || $user->failed_login_count >= 5) {
-                    $lockMinutes = (int) config('medsi.lock_minutes', 15);
-                    $user->status = UserStatus::LOCKED;
-                    $user->locked_until = now()->addMinutes($lockMinutes);
-                    $user->failed_login_count = 5;
+            if (! $correctPassword) {
+                $attempts = RateLimiter::hit($key, (int) config('medsi.login_window_seconds', 60));
+                $changes = ['email' => $email, 'attempts' => $attempts];
+                if ($user) {
+                    $user->failed_login_count = $attempts;
+                    if ($attempts >= (int) config('medsi.login_max_attempts', 5)) {
+                        $changes['event'] = 'account_locked';
+                        $changes['previous_status'] = $user->status->value;
+                        $user->status = UserStatus::LOCKED;
+                        $user->locked_until = now()->addMinutes((int) config('medsi.lock_minutes', 15));
+                        $changes['locked_until'] = $user->locked_until->toIso8601String();
+                        $user->tokens()->delete();
+                    }
                     $user->save();
-
-                    // Revoke all tokens
-                    $user->tokens()->delete();
-
-                    $auditLogger->log(
-                        AuditEvent::AU_03,
-                        'user',
-                        $user->id,
-                        $user,
-                        ['event' => 'account_locked', 'attempts' => $attempts, 'lock_minutes' => $lockMinutes],
-                        'Khóa tài khoản 15 phút do nhập sai mật khẩu 5 lần'
-                    );
-
-                    return response()->json([
-                        'message' => "Tài khoản đã bị tạm khóa do nhập sai mật khẩu 5 lần. Vui lòng thử lại sau {$lockMinutes} phút.",
-                        'status' => 'locked',
-                        'remaining_minutes' => $lockMinutes,
-                    ], Response::HTTP_FORBIDDEN);
                 }
+                $auditLogger->log(AuditEvent::AU_03, 'user', $user?->id, 'system', $changes);
 
-                $user->save();
+                return $generic();
             }
+            RateLimiter::clear($key);
+            $user->failed_login_count = 0;
+            $user->locked_until = null;
+            $user->save();
+            $token = $user->createToken('auth-token')->plainTextToken;
+            $auditLogger->log(AuditEvent::AU_02, 'user', $user->id, $user,
+                ['email' => $email, 'role' => $user->role, 'status' => $user->status->value]);
+            $pending = $user->status === UserStatus::PENDING;
+            $data = ['id' => $user->id, 'name' => $user->name, 'email' => $email,
+                'role' => $user->role, 'status' => $user->status->value,
+                'hospital_id' => $user->hospital_id, 'require_password_change' => $pending];
 
-            $auditLogger->log(
-                AuditEvent::AU_03,
-                'user',
-                $user?->id,
-                $user,
-                ['email' => $email, 'attempts' => $attempts],
-                'Đăng nhập thất bại do sai mật khẩu hoặc tài khoản không tồn tại'
-            );
-
-            // Generic error message without revealing if email exists
-            return response()->json([
-                'message' => 'Thông tin đăng nhập không chính xác.',
-            ], Response::HTTP_UNAUTHORIZED);
-        }
-
-        // Login successful
-        RateLimiter::clear($rateLimitKey);
-        $user->failed_login_count = 0;
-        $user->locked_until = null;
-        $user->save();
-
-        $token = $user->createToken('auth-token')->plainTextToken;
-
-        $statusValue = $user->status instanceof UserStatus ? $user->status->value : (string) $user->status;
-
-        $auditLogger->log(
-            AuditEvent::AU_02,
-            'user',
-            $user->id,
-            $user,
-            ['role' => $user->role, 'status' => $statusValue],
-            'Đăng nhập thành công'
-        );
-
-        $isPending = $user->status === UserStatus::PENDING;
-
-        $userData = [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'role' => $user->role,
-            'status' => $statusValue,
-            'hospital_id' => $user->hospital_id,
-            'require_password_change' => $isPending,
-        ];
-
-        return response()->json([
-            'message' => $isPending
-                ? 'Đăng nhập thành công. Tài khoản cần đổi mật khẩu trong lần đầu đăng nhập.'
-                : 'Đăng nhập thành công.',
-            'token' => $token,
-            'user' => $userData,
-            'data' => [
-                'token' => $token,
-                'user' => $userData,
-            ],
-        ]);
+            return response()->json(['message' => $pending ? 'Tài khoản cần đổi mật khẩu trong lần đầu đăng nhập.' : 'Đăng nhập thành công.',
+                'token' => $token, 'user' => $data, 'data' => ['token' => $token, 'user' => $data]]);
+        }, 5);
     }
 
     /**
@@ -250,22 +183,16 @@ class AuthController extends Controller
      */
     public function logout(Request $request, AuditLogger $auditLogger): JsonResponse
     {
-        $user = $request->user();
+        return DB::transaction(function () use ($request, $auditLogger) {
+            $user = $request->user();
+            $token = $user->currentAccessToken();
+            $tokenId = $token?->getKey();
+            $token?->delete();
+            $auditLogger->log(AuditEvent::AU_04, 'user', $user->id, $user,
+                ['user_id' => $user->id, 'token_id' => $tokenId], 'Đăng xuất hệ thống');
 
-        if ($user) {
-            $user->currentAccessToken()?->delete();
-
-            $auditLogger->log(
-                AuditEvent::AU_04,
-                'user',
-                $user->id,
-                $user,
-                ['email' => $user->email],
-                'Đăng xuất hệ thống'
-            );
-        }
-
-        return response()->json(['message' => 'Đăng xuất thành công.']);
+            return response()->json(['message' => 'Đăng xuất thành công.']);
+        });
     }
 
     /**
@@ -277,31 +204,38 @@ class AuthController extends Controller
 
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+            'new_password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
         ]);
 
-        if (! Hash::check($validated['current_password'], $user->password)) {
+        return DB::transaction(function () use ($request, $validated, $auditLogger) {
+            $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            if (! Hash::check($validated['current_password'], $user->password)) {
+                return response()->json([
+                    'message' => 'Mật khẩu hiện tại không chính xác.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            abort_unless($user->role === 'doctor' && $user->status === UserStatus::PENDING, 403);
+
+            $user->password = Hash::make($validated['new_password']);
+            $user->status = UserStatus::ACTIVE;
+            $user->save();
+            $currentToken = $request->user()->currentAccessToken();
+            $user->tokens()->when($currentToken?->getKey(), fn ($query, $id) => $query->where('id', '<>', $id))->delete();
+
+            $auditLogger->log(
+                AuditEvent::AU_05,
+                'user',
+                $user->id,
+                $user,
+                ['status' => 'active'],
+                'Đổi mật khẩu lần đầu thành công, kích hoạt tài khoản'
+            );
+
             return response()->json([
-                'message' => 'Mật khẩu hiện tại không chính xác.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $user->password = Hash::make($validated['new_password']);
-        $user->status = UserStatus::ACTIVE;
-        $user->save();
-
-        $auditLogger->log(
-            AuditEvent::AU_05,
-            'user',
-            $user->id,
-            $user,
-            ['status' => 'active'],
-            'Đổi mật khẩu lần đầu thành công, kích hoạt tài khoản'
-        );
-
-        return response()->json([
-            'message' => 'Đổi mật khẩu thành công. Tài khoản đã được kích hoạt.',
-            'status' => 'active',
-        ]);
+                'message' => 'Đổi mật khẩu thành công. Tài khoản đã được kích hoạt.',
+                'status' => 'active',
+            ]);
+        });
     }
 }

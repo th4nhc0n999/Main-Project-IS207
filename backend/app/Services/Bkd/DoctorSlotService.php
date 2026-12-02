@@ -2,11 +2,13 @@
 
 namespace App\Services\Bkd;
 
+use App\Enums\AuditEvent;
 use App\Enums\BookingStatus;
 use App\Exceptions\Booking\BkdException;
 use App\Exceptions\Booking\SlotUnavailableException;
 use App\Models\Slot;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -168,13 +170,9 @@ class DoctorSlotService
 
     private function audit(User $actor, Slot $slot, string $action): void
     {
-        DB::table('audit_logs')->insert([
-            'actor_id' => $actor->id, 'actor_type' => 'user', 'action' => $action,
-            'entity_type' => 'slot', 'entity_id' => $slot->id,
-            'changes' => json_encode(['work_date' => $slot->work_date->toDateString(),
+        app(AuditLogger::class)->log(AuditEvent::AU_19, 'slot', $slot->id, $actor,
+            ['event' => $action, 'work_date' => $slot->work_date->toDateString(),
                 'start_time' => $slot->start_time, 'end_time' => $slot->end_time,
-                'status' => $slot->status], JSON_THROW_ON_ERROR),
-            'occurred_at' => now(),
-        ]);
+                'capacity' => $slot->capacity, 'status' => $slot->status]);
     }
 }

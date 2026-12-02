@@ -40,13 +40,13 @@ Hệ thống MedSi được xây dựng theo mô hình phân tách độc lập 
   - Khi tài khoản bị kích hoạt cơ chế khóa do nhập sai mật khẩu quá số lần quy định, hệ thống tự động xóa toàn bộ token đang hoạt động của tài khoản đó để ngăn chặn mọi hành vi tiếp tục sử dụng phiên cũ.
 
 #### 2.1.3. Cơ chế Chống tấn công Brute-Force & Khóa Tài khoản Tự động (BR-AUTH-02)
-- **Giới hạn tỷ lệ truy cập (Rate Limiting):** Sử dụng `Illuminate\Support\Facades\RateLimiter` để đếm số lần thử đăng nhập thất bại theo địa chỉ email định danh trong khoảng thời gian cửa sổ trượt 60 giây (`config('medsi.login_window_seconds', 60)`).
+- **Giới hạn tỷ lệ truy cập (Rate Limiting):** Sử dụng `Illuminate\Support\Facades\RateLimiter` để đếm số lần thử đăng nhập thất bại theo địa chỉ email định danh trong khoảng thời gian cửa sổ 60 giây kể từ lần thất bại đầu tiên (`config('medsi.login_window_seconds', 60)`).
 - **Ngưỡng khóa (Lockout Threshold):** Nếu người dùng nhập sai mật khẩu 5 lần (`config('medsi.login_max_attempts', 5)`), hệ thống ngay lập tức:
   1. Cập nhật trạng thái người dùng sang `locked`.
   2. Gán mốc thời gian hết hạn khóa: `locked_until = now()->addMinutes(15)`.
   3. Xóa sạch mọi token đang hoạt động của tài khoản.
   4. Ghi nhận sự kiện kiểm toán `AU-03`.
-- **Thông báo an toàn:** Khi tài khoản đang trong trạng thái bị khóa, máy chủ trả về mã lỗi HTTP 423/403 kèm thông tin số phút khóa còn lại (`remaining_minutes`). Đối với các trường hợp nhập sai thông thường, hệ thống luôn trả về thông điệp trung tính `"Thông tin đăng nhập không chính xác."` nhằm triệt tiêu nguy cơ rò rỉ danh sách tài khoản hợp lệ qua kỹ thuật User Enumeration.
+- **Thông báo an toàn:** Khi tài khoản đang trong trạng thái bị khóa, nếu cung cấp đúng mật khẩu, máy chủ trả về mã lỗi HTTP 403 kèm thông tin số phút khóa còn lại (`remaining_minutes`). Đối với các trường hợp nhập sai thông thường, hệ thống luôn trả về thông điệp trung tính `"Thông tin đăng nhập không chính xác."` nhằm triệt tiêu nguy cơ rò rỉ danh sách tài khoản hợp lệ qua kỹ thuật User Enumeration.
 - **Mở khóa tự động (Self-healing Lockout):** Khi người dùng quay lại đăng nhập sau khi thời hạn `locked_until` đã trôi qua, middleware xác thực tự động phát hiện, hoàn nguyên trạng thái tài khoản về `active`, xóa bộ đếm thất bại mà không cần có sự can thiệp thủ công từ quản trị viên.
 
 ---
@@ -109,3 +109,7 @@ Một Scheduler định kỳ chạy mỗi phút (`medsi:process-expiries`) đả
    - Lịch bệnh viện: Đã quá 120 phút kể từ giờ kết thúc ca khám (`slot.work_date + slot.end_time + 120m`).
    - Nếu bệnh nhân vẫn chưa thực hiện check-in (phiếu vẫn ở trạng thái `issued`), hệ thống tự động ghi nhận sự kiện `NO_SHOW_ELIGIBLE` vào nhật ký kiểm toán, hỗ trợ quản trị viên dễ dàng lọc danh sách và thực hiện xác nhận No-Show (T11) thủ công một cách chính xác.
 
+
+### Bằng chứng triển khai phần Công phụ trách (02/12/2026)
+
+Các mục 2.1, 2.2 và 2.4 đối chiếu với [BR-AUTH](BR-AUTH.md) và [bàn giao S4](S4_AUTH_HANDOFF.md). Job dùng khóa của BookingStateMachine cho T03/T07, RefundService tạo hoàn tiền trong cùng giao dịch; dấu no-show không tự chuyển lịch sang no_show. Lỗi ghi audit không được bỏ qua để tiếp tục commit nghiệp vụ. Không có cột trạng thái hay tham số nghiệp vụ mới so với baseline; chế độ demo dùng payment.demo_gateway.enabled hiện có.

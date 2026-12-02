@@ -36,7 +36,7 @@ class NoShowAdminController extends Controller
     public function confirm(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         try {
@@ -101,4 +101,3 @@ class NoShowAdminController extends Controller
         }
     }
 }
-

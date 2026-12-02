@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Profile;
 
+use App\Models\PatientProfile;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,7 @@ class StorePatientProfileRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return auth()->check();
+        return $this->user()?->can('create', PatientProfile::class) ?? false;
     }
 
     public function rules(): array
