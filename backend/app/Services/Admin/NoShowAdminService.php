@@ -31,8 +31,8 @@ class NoShowAdminService
         $docThresholdMinutes = (int) config('medsi.no_show_doctor_after_start_minutes', 15);
         $hospThresholdMinutes = (int) config('medsi.no_show_hospital_after_end_minutes', 120);
 
-        // Lấy tất cả lịch confirmed kèm slot và ticket
-        $confirmedBookings = Booking::with(['slot', 'doctor', 'hospital', 'patientProfile'])
+        // Lấy tất cả lịch confirmed kèm slot, ticket và payment
+        $confirmedBookings = Booking::with(['slot', 'doctor.specialty', 'hospital', 'patientProfile', 'ticket', 'payment'])
             ->where('status', 'confirmed')
             ->get();
 
@@ -46,9 +46,12 @@ class NoShowAdminService
             }
 
             // Kiểm tra ticket xem đã check_in chưa
-            $ticket = Ticket::where('booking_id', $booking->id)->first();
-            if ($ticket && in_array($ticket->status, ['checked_in', 'completed'], true)) {
-                continue;
+            $ticket = $booking->ticket ?? Ticket::where('booking_id', $booking->id)->first();
+            if ($ticket) {
+                $ticketStatus = $ticket->status instanceof \App\Enums\TicketStatus ? $ticket->status->value : (string) $ticket->status;
+                if (in_array($ticketStatus, ['checked_in', 'completed'], true)) {
+                    continue;
+                }
             }
 
             $thresholdMinutes = $booking->booking_type === 'doctor' ? $docThresholdMinutes : $hospThresholdMinutes;

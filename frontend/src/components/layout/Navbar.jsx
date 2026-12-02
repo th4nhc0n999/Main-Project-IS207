@@ -66,7 +66,7 @@ export default function Navbar() {
       <Link to="/my-bookings"><CalendarDays size={17}/> Lịch khám</Link>
       {user && <Link to="/my-bookings?tab=profiles">Hồ sơ</Link>}
       {user?.role === 'doctor' && <Link to="/doctor/appointments">Lịch tiếp khám</Link>}
-      {user?.role === 'admin' && <><Link to="/admin/bookings">Quản lý lịch</Link><Link to="/admin/catalog">Danh mục</Link><Link to="/admin/reports">Báo cáo</Link></>}
+      {user?.role === 'admin' && <><Link to="/admin/bookings">Quản lý lịch</Link><Link to="/admin/refunds">Hoàn tiền</Link><Link to="/admin/catalog">Danh mục</Link><Link to="/admin/reports">Báo cáo</Link></>}
       {['staff','admin'].includes(user?.role) && <Link to="/check-in">Tiếp nhận</Link>}
       {user ? <button className="header-account" onClick={logout}>Đăng xuất</button> : <Link className="header-account" to="/login">Đăng nhập</Link>}
     </div>

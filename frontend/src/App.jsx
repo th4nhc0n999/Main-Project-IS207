@@ -20,6 +20,7 @@ import TicketPage from "@/pages/TicketPage"
 import CheckInPage from "@/pages/CheckInPage"
 import AdminBookingsPage from "@/pages/Admin/AdminBookingsPage"
 import AdminCatalogPage from "@/pages/Admin/AdminCatalogPage"
+import AdminRefundsPage from "@/pages/Admin/AdminRefundsPage"
 import AdminReportsPage from "@/pages/Admin/AdminReportsPage"
 import NotFoundPage from "@/pages/NotFoundPage"
 
@@ -78,6 +79,7 @@ function App() {
             {/* 6. Trang quản trị Admin */}
             <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
             <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+            <Route path="/admin/refunds" element={<AdminRefundsPage />} />
             <Route path="/admin/catalog" element={<AdminCatalogPage />} />
             <Route path="/admin/reports" element={<AdminReportsPage />} />
 

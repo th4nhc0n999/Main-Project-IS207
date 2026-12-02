@@ -1,287 +1,512 @@
-import DoctorAvatar from '@/components/DoctorAvatar'
-import { useState } from "react"
-import { Link } from "react-router-dom"
-import { 
-  Database, 
-  Layers, 
-  Stethoscope, 
-  Clock, 
-  Building2, 
-  Plus, 
-  Trash2, 
-  CheckCircle2, 
-  ArrowLeft,
-  BarChart3
+import { useEffect, useMemo, useState } from "react"
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Database,
+  Layers,
+  Lock,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Stethoscope,
+  Tag,
+  Trash2,
+  Unlock,
 } from "lucide-react"
-import { 
-  getStoredSpecialties, 
-  saveSpecialties, 
-  getStoredDoctors, 
-  saveDoctors, 
-  getStoredHospitals, 
-  getStoredSlots, 
-  saveSlots,
-  formatCurrency,
-  formatDateVN 
-} from "@/lib/mockData"
-import { Button } from "@/components/ui/button"
+import adminApi from "@/api/adminApi"
+import AdminGuard from "@/components/admin/AdminGuard"
+import AdminHeader from "@/components/admin/AdminHeader"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { formatDateVN, formatVnd } from "@/lib/adminFormatters"
 
-export default function AdminCatalogPage() {
-  const [activeTab, setActiveTab] = useState("specialties") // specialties | doctors | hospitals | slots
+const SLOT_STATUS_VARIANT = {
+  available: "success",
+  full: "warning",
+  blocked: "danger",
+}
 
-  const [specialties, setSpecialties] = useState(() => getStoredSpecialties())
-  const [doctors, setDoctors] = useState(() => getStoredDoctors())
-  const [hospitals] = useState(() => getStoredHospitals())
-  const [slots, setSlots] = useState(() => getStoredSlots())
+function getDefaultFutureDate() {
+  const date = new Date(Date.now() + 86400000 * 2)
+  return date.toISOString().split("T")[0]
+}
 
-  // Modal states
-  const [showSpecialtyModal, setShowSpecialtyModal] = useState(false)
-  const [newSpecialty, setNewSpecialty] = useState({ name: "", description: "" })
-
-  const [showDoctorModal, setShowDoctorModal] = useState(false)
-  const [newDoctor, setNewDoctor] = useState({
-    name: "",
-    title: "Bác sĩ Chuyên khoa I",
-    specialty_id: 1,
-    experience_years: 10,
-    fee: 350000,
-    city: "Hồ Chí Minh",
-    address: "Phòng khám MedSi Quận 1",
-    workplace: "Bệnh viện ĐHYD & MedSi Clinic",
-    bio: "Bác sĩ có nhiều năm kinh nghiệm trong lĩnh vực khám và điều trị chuyên sâu.",
+function AdminCatalogContent() {
+  const [activeTab, setActiveTab] = useState("specialties") // specialties | doctors | hospitals | exam_types | slots
+  const [revision, setRevision] = useState(0)
+  const [catalogState, setCatalogState] = useState({
+    key: null,
+    specialties: [],
+    doctors: [],
+    hospitals: [],
+    examTypes: [],
+    slots: [],
+    error: null,
   })
 
-  // Batch slot generator state
-  const [slotGenData, setSlotGenData] = useState(() => ({
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState(null)
+
+  // Filters
+  const [doctorSpecFilter, setDoctorSpecFilter] = useState("")
+  const [slotOwnerFilter, setSlotOwnerFilter] = useState("all")
+  const [slotStatusFilter, setSlotStatusFilter] = useState("all")
+
+  // Modals
+  const [specModal, setSpecModal] = useState(null) // null | { mode: 'create'|'edit', data }
+  const [doctorModal, setDoctorModal] = useState(null)
+  const [hospitalModal, setHospitalModal] = useState(null)
+  const [examTypeModal, setExamTypeModal] = useState(null)
+
+  // New slot form
+  const [slotForm, setSlotForm] = useState(() => ({
     owner_type: "doctor",
-    doctor_id: 1,
-    work_date: new Date(Date.now() + 86400000 * 2).toISOString().split("T")[0],
+    owner_id: "",
+    specialty_id: "",
+    work_date: getDefaultFutureDate(),
     start_time: "08:00",
-    end_time: "09:00",
-    capacity: 10,
-    period: "morning",
+    end_time: "08:30",
+    capacity: 1,
   }))
-  const [slotSuccessMsg, setSlotSuccessMsg] = useState("")
 
-  // 1. ADD SPECIALTY
-  const handleAddSpecialty = (e) => {
+  const requestKey = `catalog:${revision}`
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      adminApi.getSpecialties(),
+      adminApi.getDoctors(),
+      adminApi.getHospitals(),
+      adminApi.getExamTypes(),
+      adminApi.getSlots(),
+    ])
+      .then(([specRes, docRes, hospRes, examRes, slotRes]) => {
+        if (!cancelled) {
+          setCatalogState({
+            key: requestKey,
+            specialties: Array.isArray(specRes?.data) ? specRes.data : [],
+            doctors: Array.isArray(docRes?.data) ? docRes.data : [],
+            hospitals: Array.isArray(hospRes?.data) ? hospRes.data : [],
+            examTypes: Array.isArray(examRes?.data) ? examRes.data : [],
+            slots: Array.isArray(slotRes?.data) ? slotRes.data : [],
+            error: null,
+          })
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCatalogState((prev) => ({
+            ...prev,
+            key: requestKey,
+            error: err?.message || "Không thể tải dữ liệu Danh mục từ API.",
+          }))
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [requestKey])
+
+  const { specialties, doctors, hospitals, examTypes, slots } = catalogState
+  const isLoading = catalogState.key !== requestKey
+  const loadError = catalogState.key === requestKey ? catalogState.error : null
+
+  const doctorMap = useMemo(() => {
+    const map = new Map()
+    doctors.forEach((d) => map.set(d.id, d))
+    return map
+  }, [doctors])
+
+  const hospitalMap = useMemo(() => {
+    const map = new Map()
+    hospitals.forEach((h) => map.set(h.id, h))
+    return map
+  }, [hospitals])
+
+  const filteredDoctors = useMemo(() => {
+    if (!doctorSpecFilter) return doctors
+    return doctors.filter((d) => String(d.specialty_id) === String(doctorSpecFilter))
+  }, [doctors, doctorSpecFilter])
+
+  const filteredSlots = useMemo(() => {
+    return slots.filter((s) => {
+      if (slotOwnerFilter !== "all" && s.owner_type !== slotOwnerFilter) return false
+      if (slotStatusFilter !== "all" && s.status !== slotStatusFilter) return false
+      return true
+    })
+  }, [slots, slotOwnerFilter, slotStatusFilter])
+
+  const runMutation = async (actionFn, successFallback) => {
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const res = await actionFn()
+      setFeedback({ type: "success", text: res?.message || successFallback })
+      setRevision((r) => r + 1)
+      return true
+    } catch (err) {
+      setFeedback({ type: "error", text: err?.message || "Thao tác thất bại." })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Specialty Handlers
+  // -----------------------------------------------------------------------
+  const openCreateSpecialty = () =>
+    setSpecModal({
+      mode: "create",
+      data: { code: "", name: "", description: "", default_instructions: "" },
+    })
+
+  const openEditSpecialty = (spec) =>
+    setSpecModal({
+      mode: "edit",
+      id: spec.id,
+      data: {
+        code: spec.code || "",
+        name: spec.name || "",
+        description: spec.description || "",
+        default_instructions: spec.default_instructions || "",
+      },
+    })
+
+  const submitSpecialty = async (e) => {
     e.preventDefault()
-    if (!newSpecialty.name) return
-    const created = {
-      id: Date.now(),
-      name: newSpecialty.name,
-      description: newSpecialty.description || "Chuyên khoa khám và điều trị chuyên sâu",
-      doctorCount: 0,
-      image: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=300&auto=format&fit=crop&q=80",
+    const payload = {
+      code: specModal.data.code.trim(),
+      name: specModal.data.name.trim(),
+      description: specModal.data.description.trim() || null,
+      default_instructions: specModal.data.default_instructions.trim() || null,
     }
-    const updated = [...specialties, created]
-    setSpecialties(updated)
-    saveSpecialties(updated)
-    setShowSpecialtyModal(false)
-    setNewSpecialty({ name: "", description: "" })
+    const ok = await runMutation(
+      () =>
+        specModal.mode === "create"
+          ? adminApi.createSpecialty(payload)
+          : adminApi.updateSpecialty(specModal.id, payload),
+      "Lưu chuyên khoa thành công."
+    )
+    if (ok) setSpecModal(null)
   }
 
-  // 2. DELETE SPECIALTY
-  const handleDeleteSpecialty = (id) => {
-    if (window.confirm("Bạn có chắc muốn xóa chuyên khoa này?")) {
-      const updated = specialties.filter(s => s.id !== id)
-      setSpecialties(updated)
-      saveSpecialties(updated)
-    }
-  }
+  const handleDeleteSpecialty = (spec) =>
+    runMutation(() => adminApi.deleteSpecialty(spec.id), `Đã xóa chuyên khoa ${spec.name}.`)
 
-  // 3. ADD DOCTOR
-  const handleAddDoctor = (e) => {
+  // -----------------------------------------------------------------------
+  // Doctor Handlers
+  // -----------------------------------------------------------------------
+  const openCreateDoctor = () =>
+    setDoctorModal({
+      mode: "create",
+      data: {
+        name: "",
+        specialty_id: specialties[0]?.id ? String(specialties[0].id) : "",
+        hospital_id: hospitals[0]?.id ? String(hospitals[0].id) : "",
+        title: "Bác sĩ Chuyên khoa I",
+        years_experience: 10,
+        consultation_fee: 300000,
+        city: "Hồ Chí Minh",
+        address: "",
+        bio: "",
+      },
+    })
+
+  const openEditDoctor = (doc) =>
+    setDoctorModal({
+      mode: "edit",
+      id: doc.id,
+      data: {
+        name: doc.name || "",
+        specialty_id: doc.specialty_id ? String(doc.specialty_id) : "",
+        hospital_id: doc.hospital_id ? String(doc.hospital_id) : "",
+        title: doc.title || "",
+        years_experience: doc.years_experience ?? 0,
+        consultation_fee: Number(doc.consultation_fee || 0),
+        city: doc.city || "",
+        address: doc.address || "",
+        bio: doc.bio || "",
+      },
+    })
+
+  const submitDoctor = async (e) => {
     e.preventDefault()
-    if (!newDoctor.name) return
-    const targetSpec = specialties.find(s => s.id === Number(newDoctor.specialty_id))
-    const created = {
-      ...newDoctor,
-      id: Date.now(),
-      specialty_id: Number(newDoctor.specialty_id),
-      specialty_name: targetSpec?.name || "Đa khoa",
-      experience_years: Number(newDoctor.experience_years),
-      fee: Number(newDoctor.fee),
-      rating: 5.0,
-      reviews_count: 0,
-      avatar: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80",
+    const d = doctorModal.data
+    const payload = {
+      name: d.name.trim(),
+      specialty_id: Number(d.specialty_id),
+      hospital_id: d.hospital_id ? Number(d.hospital_id) : null,
+      title: d.title.trim() || null,
+      years_experience: d.years_experience === "" ? null : Number(d.years_experience),
+      consultation_fee: Number(d.consultation_fee),
+      city: d.city.trim(),
+      address: d.address.trim() || null,
+      bio: d.bio.trim() || null,
     }
-    const updated = [created, ...doctors]
-    setDoctors(updated)
-    saveDoctors(updated)
-    setShowDoctorModal(false)
+    const ok = await runMutation(
+      () =>
+        doctorModal.mode === "create"
+          ? adminApi.createDoctor(payload)
+          : adminApi.updateDoctor(doctorModal.id, payload),
+      "Lưu hồ sơ bác sĩ thành công."
+    )
+    if (ok) setDoctorModal(null)
   }
 
-  // 4. DELETE DOCTOR
-  const handleDeleteDoctor = (id) => {
-    if (window.confirm("Bạn có chắc muốn xóa hồ sơ bác sĩ này?")) {
-      const updated = doctors.filter(d => d.id !== id)
-      setDoctors(updated)
-      saveDoctors(updated)
-    }
-  }
+  const handleDeleteDoctor = (doc) =>
+    runMutation(() => adminApi.deleteDoctor(doc.id), `Đã xóa mềm bác sĩ ${doc.name}.`)
 
-  // 5. GENERATE SLOT
-  const handleGenerateSlot = (e) => {
+  // -----------------------------------------------------------------------
+  // Hospital Handlers
+  // -----------------------------------------------------------------------
+  const openCreateHospital = () =>
+    setHospitalModal({
+      mode: "create",
+      data: { name: "", city: "Hồ Chí Minh", address: "", hotline: "", latitude: "", longitude: "", description: "" },
+    })
+
+  const openEditHospital = (hosp) =>
+    setHospitalModal({
+      mode: "edit",
+      id: hosp.id,
+      data: {
+        name: hosp.name || "",
+        city: hosp.city || "",
+        address: hosp.address || "",
+        hotline: hosp.hotline || "",
+        latitude: hosp.latitude ?? "",
+        longitude: hosp.longitude ?? "",
+        description: hosp.description || "",
+      },
+    })
+
+  const submitHospital = async (e) => {
     e.preventDefault()
-    const newSlot = {
-      id: Date.now(),
-      owner_type: slotGenData.owner_type,
-      owner_id: Number(slotGenData.doctor_id),
-      work_date: slotGenData.work_date,
-      start_time: slotGenData.start_time,
-      end_time: slotGenData.end_time,
-      period: slotGenData.period,
-      capacity: Number(slotGenData.capacity),
-      booked_count: 0,
-      status: "available",
+    const h = hospitalModal.data
+    const payload = {
+      name: h.name.trim(),
+      city: h.city.trim(),
+      address: h.address.trim(),
+      hotline: h.hotline.trim() || null,
+      latitude: h.latitude === "" ? null : Number(h.latitude),
+      longitude: h.longitude === "" ? null : Number(h.longitude),
+      description: h.description.trim() || null,
     }
-    const updated = [newSlot, ...slots]
-    setSlots(updated)
-    saveSlots(updated)
-    setSlotSuccessMsg(`Khởi tạo khung giờ ${slotGenData.start_time} - ${slotGenData.end_time} (${formatDateVN(slotGenData.work_date)}) thành công!`)
-    setTimeout(() => setSlotSuccessMsg(""), 4000)
+    const ok = await runMutation(
+      () =>
+        hospitalModal.mode === "create"
+          ? adminApi.createHospital(payload)
+          : adminApi.updateHospital(hospitalModal.id, payload),
+      "Lưu thông tin bệnh viện thành công."
+    )
+    if (ok) setHospitalModal(null)
   }
+
+  const handleDeleteHospital = (hosp) =>
+    runMutation(() => adminApi.deleteHospital(hosp.id), `Đã xóa mềm ${hosp.name}.`)
+
+  // -----------------------------------------------------------------------
+  // Exam Type Handlers
+  // -----------------------------------------------------------------------
+  const openCreateExamType = () =>
+    setExamTypeModal({
+      mode: "create",
+      data: {
+        hospital_id: hospitals[0]?.id ? String(hospitals[0].id) : "",
+        specialty_id: specialties[0]?.id ? String(specialties[0].id) : "",
+        name: "",
+        price: 200000,
+      },
+    })
+
+  const openEditExamType = (et) =>
+    setExamTypeModal({
+      mode: "edit",
+      id: et.id,
+      data: {
+        hospital_id: et.hospital_id ? String(et.hospital_id) : "",
+        specialty_id: et.specialty_id ? String(et.specialty_id) : "",
+        name: et.name || "",
+        price: Number(et.price || 0),
+      },
+    })
+
+  const submitExamType = async (e) => {
+    e.preventDefault()
+    const et = examTypeModal.data
+    const payload = {
+      hospital_id: Number(et.hospital_id),
+      specialty_id: et.specialty_id ? Number(et.specialty_id) : null,
+      name: et.name.trim(),
+      price: Number(et.price),
+    }
+    const ok = await runMutation(
+      () =>
+        examTypeModal.mode === "create"
+          ? adminApi.createExamType(payload)
+          : adminApi.updateExamType(examTypeModal.id, payload),
+      "Lưu gói loại khám thành công."
+    )
+    if (ok) setExamTypeModal(null)
+  }
+
+  const handleDeleteExamType = (et) =>
+    runMutation(() => adminApi.deleteExamType(et.id), `Đã xóa mềm gói khám ${et.name}.`)
+
+  // -----------------------------------------------------------------------
+  // Slot Handlers
+  // -----------------------------------------------------------------------
+  const selectedSlotOwnerId =
+    slotForm.owner_id ||
+    (slotForm.owner_type === "doctor" ? String(doctors[0]?.id || "") : String(hospitals[0]?.id || ""))
+
+  const selectedSlotSpecialtyId =
+    slotForm.specialty_id ||
+    (slotForm.owner_type === "doctor" && selectedSlotOwnerId
+      ? String(doctorMap.get(Number(selectedSlotOwnerId))?.specialty_id || specialties[0]?.id || "")
+      : String(specialties[0]?.id || ""))
+
+  const submitCreateSlot = async (e) => {
+    e.preventDefault()
+    if (!selectedSlotOwnerId || !selectedSlotSpecialtyId) return
+    await runMutation(
+      () =>
+        adminApi.createSlot({
+          owner_type: slotForm.owner_type,
+          owner_id: Number(selectedSlotOwnerId),
+          specialty_id: Number(selectedSlotSpecialtyId),
+          work_date: slotForm.work_date,
+          start_time: slotForm.start_time,
+          end_time: slotForm.end_time,
+          capacity: Number(slotForm.capacity || 1),
+        }),
+      "Khởi tạo khung giờ mới thành công."
+    )
+  }
+
+  const handleToggleBlockSlot = (slot) =>
+    runMutation(() => adminApi.toggleBlockSlot(slot.id), "Đã cập nhật trạng thái khóa khung giờ.")
+
+  const handleDeleteSlot = (slot) =>
+    runMutation(() => adminApi.deleteSlot(slot.id), "Đã xóa khung giờ.")
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      {/* Top Banner */}
-      <div className="bg-sage-900 text-white py-8 px-4 sm:px-6 lg:px-8 shadow-inner">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Database className="w-3.5 h-3.5" />
-              <span>Quản Trị Danh Mục & Dữ Liệu</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Quản Lý Danh Mục, Bác Sĩ & Khung Giờ (Catalog CRUD)
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Cấu hình chuyên khoa, thêm bác sĩ mới, quản lý bệnh viện và tạo slots khám bệnh.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden md:flex bg-white px-3 py-1.5 rounded-lg shadow-xs">
-              <img src="/logo.png" alt="MedSi" className="h-8 w-auto object-contain" />
-            </div>
-            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
-              <Link to="/admin/bookings">
-                <ArrowLeft className="w-4 h-4 mr-1.5 text-amber-400" />
-                <span>Quay Lại Quản Lý Lịch Hẹn</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
-              <Link to="/admin/reports">
-                <BarChart3 className="w-4 h-4 mr-1.5 text-emerald-400" />
-                <span>Báo Cáo</span>
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+      <AdminHeader
+        badge="Quản Trị Danh Mục • S4-30 & S4-31"
+        badgeIcon={Database}
+        title="Quản Lý Danh Mục Y Tế & Khung Giờ (Master Catalog)"
+        subtitle="Dữ liệu thực từ Backend: 14 chuyên khoa (CK03 Tim mạch), 18 bác sĩ, 6 bệnh viện mở, gói khám và slots 7 ngày tới."
+      />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {/* Feedback / BR-ADM-01 Alert */}
+        {(feedback || loadError) && (
+          <div
+            role="alert"
+            className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-sm ${
+              feedback?.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {feedback?.type === "success" ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              )}
+              <span>{feedback?.text || loadError}</span>
+            </div>
+            {feedback && (
+              <button type="button" onClick={() => setFeedback(null)} className="text-xs font-semibold underline">
+                Đóng
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto scrollbar-none">
-          <button
-            onClick={() => setActiveTab("specialties")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
-              activeTab === "specialties"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
-          >
-            <Layers className="w-4 h-4 text-sage-400" />
-            <span>Chuyên Khoa ({specialties.length})</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+            {[
+              { key: "specialties", label: `Chuyên Khoa (${specialties.length})`, Icon: Layers },
+              { key: "doctors", label: `Bác Sĩ (${doctors.length})`, Icon: Stethoscope },
+              { key: "hospitals", label: `Bệnh Viện (${hospitals.length})`, Icon: Building2 },
+              { key: "exam_types", label: `Loại Khám (${examTypes.length})`, Icon: Tag },
+              { key: "slots", label: `Khung Giờ (${slots.length})`, Icon: Clock },
+            ].map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
+                  activeTab === key
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+                }`}
+              >
+                <Icon className="w-4 h-4 text-sage-500" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
 
-          <button
-            onClick={() => setActiveTab("doctors")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
-              activeTab === "doctors"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => setRevision((r) => r + 1)}
           >
-            <Stethoscope className="w-4 h-4 text-sage-400" />
-            <span>Hồ Sơ Bác Sĩ ({doctors.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("hospitals")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
-              activeTab === "hospitals"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
-          >
-            <Building2 className="w-4 h-4 text-sage-400" />
-            <span>Bệnh Viện & Gói Khám ({hospitals.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("slots")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
-              activeTab === "slots"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
-          >
-            <Clock className="w-4 h-4 text-sage-400" />
-            <span>Khởi Tạo Khung Giờ (Slots)</span>
-          </button>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Làm mới</span>
+          </Button>
         </div>
 
         {/* TAB 1: SPECIALTIES */}
         {activeTab === "specialties" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Danh Sách Chuyên Khoa</h2>
-              <Button
-                onClick={() => setShowSpecialtyModal(true)}
-                size="sm"
-                className="bg-sage-600 hover:bg-sage-700 text-white text-xs font-semibold"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                Thêm Chuyên Khoa Mới
+              <h2 className="text-lg font-bold text-slate-900">Danh Sách Chuyên Khoa ({specialties.length})</h2>
+              <Button type="button" onClick={openCreateSpecialty} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
+                <Plus className="w-4 h-4 mr-1" /> Thêm Chuyên Khoa
               </Button>
             </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {specialties.map((s) => (
-                <div
-                  key={s.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow transition-all flex flex-col justify-between"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-sage-100 text-sage-600 flex items-center justify-center font-bold">
-                        {s.name.substring(0, 2).toUpperCase()}
-                      </div>
-                      <Badge variant="info" className="text-[10px]">
-                        {s.doctorCount || 0} Bác sĩ
-                      </Badge>
+              {specialties.map((spec) => (
+                <Card key={spec.id} className="border-slate-200 shadow-sm flex flex-col justify-between">
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="info" className="font-mono">{spec.code}</Badge>
+                      <span className="text-xs font-semibold text-slate-500">{spec.doctors_count ?? 0} bác sĩ</span>
                     </div>
-                    <h3 className="font-bold text-slate-900 text-sm">{s.name}</h3>
-                    <p className="text-xs text-slate-500 line-clamp-2">{s.description}</p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end gap-1">
+                    <div className="font-bold text-slate-900">{spec.name}</div>
+                    <p className="text-xs text-slate-500 line-clamp-2">{spec.description || "Chưa có mô tả"}</p>
+                  </CardContent>
+                  <div className="px-4 py-2.5 border-t border-slate-100 flex justify-end gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => openEditSpecialty(spec)} className="text-xs h-8">
+                      <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
+                    </Button>
                     <Button
-                      variant="ghost"
+                      type="button"
                       size="sm"
-                      onClick={() => handleDeleteSpecialty(s.id)}
-                      className="h-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-xs px-2"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => handleDeleteSpecialty(spec)}
+                      className="text-xs h-8 text-rose-600 border-rose-200 hover:bg-rose-50"
                     >
-                      <Trash2 className="w-3.5 h-3.5 mr-1" />
-                      Xóa
+                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Xóa
                     </Button>
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
           </div>
@@ -290,348 +515,713 @@ export default function AdminCatalogPage() {
         {/* TAB 2: DOCTORS */}
         {activeTab === "doctors" && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Danh Sách Bác Sĩ Chuyên Khoa</h2>
-              <Button
-                onClick={() => setShowDoctorModal(true)}
-                size="sm"
-                className="bg-sage-600 hover:bg-sage-700 text-white text-xs font-semibold"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                Thêm Hồ Sơ Bác Sĩ Mới
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h2 className="text-lg font-bold text-slate-900">Hồ Sơ Bác Sĩ ({filteredDoctors.length})</h2>
+                <select
+                  value={doctorSpecFilter}
+                  onChange={(e) => setDoctorSpecFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium"
+                >
+                  <option value="">Tất cả chuyên khoa</option>
+                  {specialties.map((s) => (
+                    <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <Button type="button" onClick={openCreateDoctor} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
+                <Plus className="w-4 h-4 mr-1" /> Thêm Bác Sĩ
               </Button>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
-                    <th className="p-4">Bác Sĩ</th>
-                    <th className="p-4">Chuyên Khoa</th>
-                    <th className="p-4">Khu Vực</th>
-                    <th className="p-4">Giá Khám</th>
-                    <th className="p-4">Kinh Nghiệm</th>
-                    <th className="p-4 text-right">Thao Tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {doctors.map((d) => (
-                    <tr key={d.id} className="hover:bg-slate-50">
-                      <td className="p-4">
-                        <div className="flex items-center gap-3">
-                          <DoctorAvatar src={d.avatar} name={d.name}/>
-                          <div>
-                            <p className="font-bold text-slate-900">{d.name}</p>
-                            <p className="text-[11px] text-slate-500">{d.title}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <Badge variant="info">{d.specialty_name}</Badge>
-                      </td>
-                      <td className="p-4 text-slate-600">{d.city}</td>
-                      <td className="p-4 font-bold text-sage-600">{formatCurrency(d.fee)}</td>
-                      <td className="p-4 text-slate-600">{d.experience_years} năm</td>
-                      <td className="p-4 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeleteDoctor(d.id)}
-                          className="h-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </td>
+            <Card className="border-slate-200 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-4">Bác Sĩ</th>
+                      <th className="py-3 px-4">Chuyên Khoa</th>
+                      <th className="py-3 px-4">Bệnh Viện / Khu Vực</th>
+                      <th className="py-3 px-4">Phí Khám</th>
+                      <th className="py-3 px-4">Kinh Nghiệm</th>
+                      <th className="py-3 px-4 text-right">Thao Tác</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredDoctors.map((doc) => (
+                      <tr key={doc.id} className="hover:bg-slate-50/70">
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-slate-900">{doc.name}</div>
+                          <div className="text-xs text-slate-500">{doc.title || "Bác sĩ"}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <Badge variant="info">{doc.specialty?.name || `#${doc.specialty_id}`}</Badge>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="text-slate-800">{doc.hospital?.name || "Phòng khám độc lập"}</div>
+                          <div className="text-xs text-slate-500">{doc.city}</div>
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-emerald-700">{formatVnd(doc.consultation_fee)}</td>
+                        <td className="py-3.5 px-4 text-slate-600">{doc.years_experience ?? 0} năm</td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="inline-flex gap-2">
+                            <Button type="button" size="sm" variant="outline" onClick={() => openEditDoctor(doc)} className="h-8 text-xs">
+                              <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => handleDeleteDoctor(doc)}
+                              className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 mr-1" /> Xóa mềm
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           </div>
         )}
 
-        {/* TAB 3: HOSPITALS & EXAM TYPES */}
+        {/* TAB 3: HOSPITALS */}
         {activeTab === "hospitals" && (
           <div className="space-y-4">
-            <h2 className="text-base font-bold text-slate-900">Bệnh Viện & Gói Khám Cung Cấp</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Bệnh Viện Hợp Tác Mở ({hospitals.length})</h2>
+              <Button type="button" onClick={openCreateHospital} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
+                <Plus className="w-4 h-4 mr-1" /> Thêm Bệnh Viện
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {hospitals.map((hosp) => (
-                <div key={hosp.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-                  <div className="flex items-start gap-4">
-                    <img src={hosp.image} alt={hosp.name} className="w-20 h-20 rounded-xl object-cover shrink-0" />
-                    <div>
-                      <h3 className="font-bold text-slate-900 text-sm">{hosp.name}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">{hosp.address}</p>
-                      <p className="text-xs text-sage-600 font-semibold mt-1">Hotline: {hosp.hotline}</p>
+                <Card key={hosp.id} className="border-slate-200 shadow-sm">
+                  <CardContent className="p-5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-base text-slate-900">{hosp.name}</div>
+                        <div className="text-xs text-slate-500">{hosp.address} — <strong>{hosp.city}</strong></div>
+                      </div>
+                      <Badge variant="success">{hosp.city}</Badge>
                     </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100">
-                    <p className="text-xs font-bold text-slate-700 mb-2">Bảng giá dịch vụ khám:</p>
-                    <div className="space-y-1.5">
-                      {hosp.exam_types.map((e) => (
-                        <div key={e.id} className="flex justify-between items-center text-xs p-2 rounded-lg bg-slate-50">
-                          <span className="text-slate-700 font-medium">{e.name}</span>
-                          <strong className="text-sage-600 font-bold">{formatCurrency(e.price)}</strong>
-                        </div>
-                      ))}
+                    <p className="text-xs text-slate-600">{hosp.description}</p>
+                    <div className="flex flex-wrap gap-3 text-xs text-slate-500 pt-1">
+                      <span>Hotline: <strong>{hosp.hotline || "—"}</strong></span>
+                      <span>GPS: <code>{hosp.latitude ?? "—"}, {hosp.longitude ?? "—"}</code></span>
+                      <span>{hosp.doctors_count ?? 0} bác sĩ • {hosp.exam_types_count ?? 0} gói khám</span>
                     </div>
-                  </div>
-                </div>
+                    <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => openEditHospital(hosp)} className="h-8 text-xs">
+                        <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => handleDeleteHospital(hosp)}
+                        className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Xóa mềm
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
             </div>
           </div>
         )}
 
-        {/* TAB 4: SLOT GENERATOR */}
-        {activeTab === "slots" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Form Slot Generator */}
-            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <div className="pb-3 border-b border-slate-100">
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-sage-600" />
-                  <span>Tạo Khung Giờ Khám Mới (Slot Generator)</span>
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Khởi tạo khung giờ làm việc theo ca sáng/chiều và giới hạn sức chứa (capacity).
-                </p>
-              </div>
-
-              {slotSuccessMsg && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{slotSuccessMsg}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleGenerateSlot} className="space-y-4 text-xs">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Chọn Bác Sĩ đảm nhận</Label>
-                  <select
-                    value={slotGenData.doctor_id}
-                    onChange={(e) => setSlotGenData({ ...slotGenData, doctor_id: e.target.value })}
-                    className="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                  >
-                    {doctors.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} — {d.specialty_name} ({d.city})
-                      </option>
+        {/* TAB 4: EXAM TYPES */}
+        {activeTab === "exam_types" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Gói Loại Khám Bệnh Viện ({examTypes.length})</h2>
+              <Button type="button" onClick={openCreateExamType} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
+                <Plus className="w-4 h-4 mr-1" /> Thêm Gói Khám
+              </Button>
+            </div>
+            <Card className="border-slate-200 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-4">Tên Gói Khám</th>
+                      <th className="py-3 px-4">Bệnh Viện</th>
+                      <th className="py-3 px-4">Chuyên Khoa</th>
+                      <th className="py-3 px-4">Giá Khám</th>
+                      <th className="py-3 px-4 text-right">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {examTypes.map((et) => (
+                      <tr key={et.id} className="hover:bg-slate-50/70">
+                        <td className="py-3.5 px-4 font-semibold text-slate-900">{et.name}</td>
+                        <td className="py-3.5 px-4 text-slate-700">{et.hospital?.name || `#${et.hospital_id}`}</td>
+                        <td className="py-3.5 px-4">
+                          <Badge variant="info">{et.specialty?.name || "Chung"}</Badge>
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-emerald-700">{formatVnd(et.price)}</td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="inline-flex gap-2">
+                            <Button type="button" size="sm" variant="outline" onClick={() => openEditExamType(et)} className="h-8 text-xs">
+                              <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => handleDeleteExamType(et)}
+                              className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 mr-1" /> Xóa mềm
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
                     ))}
-                  </select>
-                </div>
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </div>
+        )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Ngày làm việc (work_date)</Label>
+        {/* TAB 5: SLOTS */}
+        {activeTab === "slots" && (
+          <div className="space-y-6">
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Khởi Tạo Khung Giờ Mới (POST /api/admin/slots)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={submitCreateSlot} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
+                  <div>
+                    <Label className="text-xs">Loại chủ sở hữu</Label>
+                    <select
+                      value={slotForm.owner_type}
+                      onChange={(e) =>
+                        setSlotForm((prev) => ({ ...prev, owner_type: e.target.value, owner_id: "", specialty_id: "" }))
+                      }
+                      className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                    >
+                      <option value="doctor">Bác sĩ</option>
+                      <option value="hospital">Bệnh viện</option>
+                    </select>
+                  </div>
+                  <div className="lg:col-span-2">
+                    <Label className="text-xs">{slotForm.owner_type === "doctor" ? "Chọn Bác sĩ" : "Chọn Bệnh viện"}</Label>
+                    <select
+                      value={selectedSlotOwnerId}
+                      onChange={(e) => setSlotForm((prev) => ({ ...prev, owner_id: e.target.value, specialty_id: "" }))}
+                      className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                    >
+                      {slotForm.owner_type === "doctor"
+                        ? doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)
+                        : hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Chuyên khoa</Label>
+                    <select
+                      value={selectedSlotSpecialtyId}
+                      onChange={(e) => setSlotForm((prev) => ({ ...prev, specialty_id: e.target.value }))}
+                      className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                    >
+                      {specialties.map((s) => (
+                        <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Ngày khám</Label>
                     <Input
                       type="date"
                       required
-                      value={slotGenData.work_date}
-                      onChange={(e) => setSlotGenData({ ...slotGenData, work_date: e.target.value })}
-                      className="h-10 text-xs"
+                      value={slotForm.work_date}
+                      onChange={(e) => setSlotForm((prev) => ({ ...prev, work_date: e.target.value }))}
+                      className="mt-1"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Sức chứa tối đa (Capacity)</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={50}
-                      required
-                      value={slotGenData.capacity}
-                      onChange={(e) => setSlotGenData({ ...slotGenData, capacity: e.target.value })}
-                      className="h-10 text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Giờ bắt đầu (start_time)</Label>
-                    <Input
-                      type="time"
-                      required
-                      value={slotGenData.start_time}
-                      onChange={(e) => setSlotGenData({ ...slotGenData, start_time: e.target.value })}
-                      className="h-10 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Giờ kết thúc (end_time)</Label>
-                    <Input
-                      type="time"
-                      required
-                      value={slotGenData.end_time}
-                      onChange={(e) => setSlotGenData({ ...slotGenData, end_time: e.target.value })}
-                      className="h-10 text-xs"
-                    />
-                  </div>
-                </div>
-
-                <Button type="submit" className="w-full h-11 bg-sage-600 hover:bg-sage-700 text-white font-bold text-xs mt-2">
-                  <Plus className="w-4 h-4 mr-1" />
-                  Khởi Tạo Khung Giờ Ngay
-                </Button>
-              </form>
-            </div>
-
-            {/* Slots Preview list */}
-            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100">
-                Tổng quan khung giờ ({slots.length} slots hiện có)
-              </h3>
-              <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
-                {slots.slice(0, 15).map((s) => (
-                  <div key={s.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <div>
-                      <span className="font-bold text-slate-800">
-                        {s.start_time} - {s.end_time}
-                      </span>
-                      <span className="text-slate-500 ml-2">({formatDateVN(s.work_date)})</span>
+                      <Label className="text-xs">Bắt đầu</Label>
+                      <Input
+                        type="time"
+                        required
+                        value={slotForm.start_time}
+                        onChange={(e) => setSlotForm((prev) => ({ ...prev, start_time: e.target.value }))}
+                        className="mt-1 px-2"
+                      />
                     </div>
-                    <Badge variant={s.status === "full" ? "danger" : "success"} className="text-[10px]">
-                      {s.booked_count} / {s.capacity} chỗ ({s.status === "full" ? "Đầy" : "Còn trống"})
-                    </Badge>
+                    <div>
+                      <Label className="text-xs">Kết thúc</Label>
+                      <Input
+                        type="time"
+                        required
+                        value={slotForm.end_time}
+                        onChange={(e) => setSlotForm((prev) => ({ ...prev, end_time: e.target.value }))}
+                        className="mt-1 px-2"
+                      />
+                    </div>
                   </div>
-                ))}
+                  <div className="flex items-end gap-2">
+                    <div className="w-20">
+                      <Label className="text-xs">Chỗ</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        required
+                        value={slotForm.capacity}
+                        onChange={(e) => setSlotForm((prev) => ({ ...prev, capacity: e.target.value }))}
+                        className="mt-1"
+                      />
+                    </div>
+                    <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white text-xs h-10">
+                      <Plus className="w-4 h-4 mr-1" /> Tạo
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-slate-900">Danh Sách Khung Giờ ({filteredSlots.length})</h2>
+              <div className="flex gap-2">
+                <select
+                  value={slotOwnerFilter}
+                  onChange={(e) => setSlotOwnerFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs"
+                >
+                  <option value="all">Tất cả loại slot</option>
+                  <option value="doctor">Slot Bác sĩ</option>
+                  <option value="hospital">Slot Bệnh viện</option>
+                </select>
+                <select
+                  value={slotStatusFilter}
+                  onChange={(e) => setSlotStatusFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="available">available</option>
+                  <option value="full">full</option>
+                  <option value="blocked">blocked</option>
+                </select>
               </div>
             </div>
+
+            <Card className="border-slate-200 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-4">Ngày / Giờ</th>
+                      <th className="py-3 px-4">Đơn Vị (Owner)</th>
+                      <th className="py-3 px-4">Chuyên Khoa</th>
+                      <th className="py-3 px-4">Đã Đặt / Sức Chứa</th>
+                      <th className="py-3 px-4">Trạng Thái</th>
+                      <th className="py-3 px-4 text-right">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredSlots.slice(0, 60).map((slot) => {
+                      const ownerName =
+                        slot.owner_type === "doctor"
+                          ? doctorMap.get(slot.owner_id)?.name || `Bác sĩ #${slot.owner_id}`
+                          : hospitalMap.get(slot.owner_id)?.name || `Bệnh viện #${slot.owner_id}`
+                      return (
+                        <tr key={slot.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-slate-900">{formatDateVN(slot.work_date)}</div>
+                            <div className="text-xs text-slate-500">
+                              {String(slot.start_time).slice(0, 5)} – {String(slot.end_time).slice(0, 5)}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-slate-800">{ownerName}</div>
+                            <span className="text-[11px] uppercase text-slate-400">{slot.owner_type}</span>
+                          </td>
+                          <td className="py-3 px-4">{slot.specialty?.name || `#${slot.specialty_id}`}</td>
+                          <td className="py-3 px-4 font-mono">
+                            {slot.booked_count} / {slot.capacity}
+                          </td>
+                          <td className="py-3 px-4">
+                            <Badge variant={SLOT_STATUS_VARIANT[slot.status] || "secondary"}>{slot.status}</Badge>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => handleToggleBlockSlot(slot)}
+                                className="h-8 text-xs"
+                              >
+                                {slot.status === "blocked" ? (
+                                  <><Unlock className="w-3.5 h-3.5 mr-1" /> Mở khóa</>
+                                ) : (
+                                  <><Lock className="w-3.5 h-3.5 mr-1" /> Khóa ca</>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => handleDeleteSlot(slot)}
+                                className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {filteredSlots.length > 60 && (
+                <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
+                  Đang hiển thị 60 / {filteredSlots.length} khung giờ đầu tiên (hãy lọc theo loại hoặc trạng thái để thu gọn).
+                </div>
+              )}
+            </Card>
           </div>
         )}
       </div>
 
-      {/* MODAL: ADD SPECIALTY */}
-      {showSpecialtyModal && (
-        <div className="med-dialog-overlay fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="font-bold text-slate-900 text-base">Thêm Chuyên Khoa Mới</h3>
-            <form onSubmit={handleAddSpecialty} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <Label className="text-xs">Tên chuyên khoa <span className="text-rose-500">*</span></Label>
+      {/* SPECIALTY MODAL */}
+      {specModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900">
+              {specModal.mode === "create" ? "Thêm Chuyên Khoa Mới" : "Cập Nhật Chuyên Khoa"}
+            </h2>
+            <form onSubmit={submitSpecialty} className="space-y-3">
+              <div>
+                <Label className="text-xs">Mã chuyên khoa (VD: CK15)</Label>
                 <Input
                   required
-                  placeholder="Ví dụ: Nội Thần Kinh, Dị Ứng Miễn Dịch..."
-                  value={newSpecialty.name}
-                  onChange={(e) => setNewSpecialty({ ...newSpecialty, name: e.target.value })}
+                  value={specModal.data.code}
+                  onChange={(e) => setSpecModal((m) => ({ ...m, data: { ...m.data, code: e.target.value } }))}
+                  className="mt-1"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Mô tả tóm tắt</Label>
+              <div>
+                <Label className="text-xs">Tên chuyên khoa</Label>
+                <Input
+                  required
+                  value={specModal.data.name}
+                  onChange={(e) => setSpecModal((m) => ({ ...m, data: { ...m.data, name: e.target.value } }))}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Mô tả</Label>
                 <textarea
-                  rows={3}
-                  placeholder="Mô tả phạm vi khám và chẩn đoán..."
-                  value={newSpecialty.description}
-                  onChange={(e) => setNewSpecialty({ ...newSpecialty, description: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                  rows={2}
+                  value={specModal.data.description}
+                  onChange={(e) => setSpecModal((m) => ({ ...m, data: { ...m.data, description: e.target.value } }))}
+                  className="mt-1 w-full rounded-md border border-slate-200 p-2 text-sm"
                 />
               </div>
-              <div className="pt-2 flex justify-end gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowSpecialtyModal(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" size="sm" className="bg-sage-600 text-white">
-                  Thêm Chuyên Khoa
-                </Button>
+              <div>
+                <Label className="text-xs">Chỉ dẫn mặc định trên phiếu</Label>
+                <textarea
+                  rows={2}
+                  value={specModal.data.default_instructions}
+                  onChange={(e) =>
+                    setSpecModal((m) => ({ ...m, data: { ...m.data, default_instructions: e.target.value } }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-200 p-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setSpecModal(null)}>Hủy</Button>
+                <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white">Lưu</Button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* MODAL: ADD DOCTOR */}
-      {showDoctorModal && (
-        <div className="med-dialog-overlay fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="font-bold text-slate-900 text-base">Thêm Hồ Sơ Bác Sĩ Mới</h3>
-            <form onSubmit={handleAddDoctor} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Họ và tên <span className="text-rose-500">*</span></Label>
+      {/* DOCTOR MODAL */}
+      {doctorModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <h2 className="text-lg font-bold text-slate-900">
+              {doctorModal.mode === "create" ? "Thêm Hồ Sơ Bác Sĩ" : "Cập Nhật Hồ Sơ Bác Sĩ"}
+            </h2>
+            <form onSubmit={submitDoctor} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">Họ tên bác sĩ</Label>
                   <Input
                     required
-                    placeholder="BS. CKI Trần Văn X"
-                    value={newDoctor.name}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, name: e.target.value })}
+                    value={doctorModal.data.name}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, name: e.target.value } }))}
+                    className="mt-1"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Học hàm / Học vị</Label>
+                <div>
+                  <Label className="text-xs">Học vị / Chức danh</Label>
                   <Input
-                    value={newDoctor.title}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, title: e.target.value })}
+                    value={doctorModal.data.title}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, title: e.target.value } }))}
+                    className="mt-1"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Chuyên khoa phụ trách</Label>
+                <div>
+                  <Label className="text-xs">Chuyên khoa</Label>
                   <select
-                    value={newDoctor.specialty_id}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, specialty_id: e.target.value })}
-                    className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                    required
+                    value={doctorModal.data.specialty_id}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, specialty_id: e.target.value } }))}
+                    className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
                   >
                     {specialties.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
+                      <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
                     ))}
                   </select>
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Giá khám (VND)</Label>
+                <div>
+                  <Label className="text-xs">Bệnh viện công tác</Label>
+                  <select
+                    value={doctorModal.data.hospital_id}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, hospital_id: e.target.value } }))}
+                    className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                  >
+                    <option value="">Không gắn bệnh viện</option>
+                    {hospitals.map((h) => (
+                      <option key={h.id} value={h.id}>{h.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label className="text-xs">Giá khám (VNĐ)</Label>
                   <Input
                     type="number"
-                    value={newDoctor.fee}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, fee: e.target.value })}
+                    min={0}
+                    required
+                    value={doctorModal.data.consultation_fee}
+                    onChange={(e) =>
+                      setDoctorModal((m) => ({ ...m, data: { ...m.data, consultation_fee: e.target.value } }))
+                    }
+                    className="mt-1"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
+                <div>
                   <Label className="text-xs">Số năm kinh nghiệm</Label>
                   <Input
                     type="number"
-                    value={newDoctor.experience_years}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, experience_years: e.target.value })}
+                    min={0}
+                    max={70}
+                    value={doctorModal.data.years_experience}
+                    onChange={(e) =>
+                      setDoctorModal((m) => ({ ...m, data: { ...m.data, years_experience: e.target.value } }))
+                    }
+                    className="mt-1"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Khu vực / Thành phố</Label>
-                  <select
-                    value={newDoctor.city}
-                    onChange={(e) => setNewDoctor({ ...newDoctor, city: e.target.value })}
-                    className="w-full h-9 rounded-md border border-slate-200 bg-white px-2 text-xs"
-                  >
-                    <option value="Hồ Chí Minh">Hồ Chí Minh</option>
-                    <option value="Hà Nội">Hà Nội</option>
-                    <option value="Đà Nẵng">Đà Nẵng</option>
-                  </select>
+                <div>
+                  <Label className="text-xs">Tỉnh / Thành phố</Label>
+                  <Input
+                    required
+                    value={doctorModal.data.city}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, city: e.target.value } }))}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Địa chỉ khám</Label>
+                  <Input
+                    value={doctorModal.data.address}
+                    onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, address: e.target.value } }))}
+                    className="mt-1"
+                  />
                 </div>
               </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs">Tiểu sử & Quá trình công tác</Label>
+              <div>
+                <Label className="text-xs">Tiểu sử chuyên môn</Label>
                 <textarea
                   rows={2}
-                  value={newDoctor.bio}
-                  onChange={(e) => setNewDoctor({ ...newDoctor, bio: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                  value={doctorModal.data.bio}
+                  onChange={(e) => setDoctorModal((m) => ({ ...m, data: { ...m.data, bio: e.target.value } }))}
+                  className="mt-1 w-full rounded-md border border-slate-200 p-2 text-sm"
                 />
               </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setDoctorModal(null)}>Hủy</Button>
+                <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white">Lưu</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-              <div className="pt-2 flex justify-end gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowDoctorModal(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" size="sm" className="bg-sage-600 text-white">
-                  Lưu Bác Sĩ
-                </Button>
+      {/* HOSPITAL MODAL */}
+      {hospitalModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900">
+              {hospitalModal.mode === "create" ? "Thêm Bệnh Viện Mới" : "Cập Nhật Bệnh Viện"}
+            </h2>
+            <form onSubmit={submitHospital} className="space-y-3">
+              <div>
+                <Label className="text-xs">Tên bệnh viện</Label>
+                <Input
+                  required
+                  value={hospitalModal.data.name}
+                  onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, name: e.target.value } }))}
+                  className="mt-1"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">Tỉnh / Thành phố</Label>
+                  <Input
+                    required
+                    value={hospitalModal.data.city}
+                    onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, city: e.target.value } }))}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Hotline</Label>
+                  <Input
+                    value={hospitalModal.data.hotline}
+                    onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, hotline: e.target.value } }))}
+                    className="mt-1"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs">Địa chỉ</Label>
+                <Input
+                  required
+                  value={hospitalModal.data.address}
+                  onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, address: e.target.value } }))}
+                  className="mt-1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">Vĩ độ (Latitude)</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={hospitalModal.data.latitude}
+                    onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, latitude: e.target.value } }))}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Kinh độ (Longitude)</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={hospitalModal.data.longitude}
+                    onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, longitude: e.target.value } }))}
+                    className="mt-1"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs">Mô tả tiếp đón (BR-ADM-11)</Label>
+                <textarea
+                  rows={2}
+                  value={hospitalModal.data.description}
+                  onChange={(e) => setHospitalModal((m) => ({ ...m, data: { ...m.data, description: e.target.value } }))}
+                  className="mt-1 w-full rounded-md border border-slate-200 p-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setHospitalModal(null)}>Hủy</Button>
+                <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white">Lưu</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EXAM TYPE MODAL */}
+      {examTypeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900">
+              {examTypeModal.mode === "create" ? "Thêm Gói Loại Khám" : "Cập Nhật Gói Loại Khám"}
+            </h2>
+            <form onSubmit={submitExamType} className="space-y-3">
+              <div>
+                <Label className="text-xs">Bệnh viện</Label>
+                <select
+                  required
+                  value={examTypeModal.data.hospital_id}
+                  onChange={(e) => setExamTypeModal((m) => ({ ...m, data: { ...m.data, hospital_id: e.target.value } }))}
+                  className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                >
+                  {hospitals.map((h) => (
+                    <option key={h.id} value={h.id}>{h.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs">Chuyên khoa</Label>
+                <select
+                  value={examTypeModal.data.specialty_id}
+                  onChange={(e) => setExamTypeModal((m) => ({ ...m, data: { ...m.data, specialty_id: e.target.value } }))}
+                  className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
+                >
+                  <option value="">Chung</option>
+                  {specialties.map((s) => (
+                    <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs">Tên gói khám</Label>
+                <Input
+                  required
+                  value={examTypeModal.data.name}
+                  onChange={(e) => setExamTypeModal((m) => ({ ...m, data: { ...m.data, name: e.target.value } }))}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Giá khám (VNĐ)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  required
+                  value={examTypeModal.data.price}
+                  onChange={(e) => setExamTypeModal((m) => ({ ...m, data: { ...m.data, price: e.target.value } }))}
+                  className="mt-1"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setExamTypeModal(null)}>Hủy</Button>
+                <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white">Lưu</Button>
               </div>
             </form>
           </div>
         </div>
       )}
     </div>
+  )
+}
+
+export default function AdminCatalogPage() {
+  return (
+    <AdminGuard returnTo="/admin/catalog">
+      <AdminCatalogContent />
+    </AdminGuard>
   )
 }

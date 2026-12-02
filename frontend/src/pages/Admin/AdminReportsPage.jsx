@@ -1,55 +1,28 @@
 import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
 import {
   AlertTriangle,
   Award,
   BarChart3,
   CalendarRange,
-  ClipboardList,
-  Database,
   DollarSign,
-  Loader2,
-  Lock,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
   Stethoscope,
   TrendingUp,
   XCircle,
 } from "lucide-react"
 import adminReportApi from "@/api/adminReportApi"
-import { useAuth } from "@/context/AuthContext"
+import AdminGuard from "@/components/admin/AdminGuard"
+import AdminHeader from "@/components/admin/AdminHeader"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-
-const STATUS_BADGE_MAP = {
-  pending_payment: { variant: "warning", barClass: "bg-amber-400" },
-  pending_approval: { variant: "info", barClass: "bg-sky-500" },
-  confirmed: { variant: "success", barClass: "bg-emerald-500" },
-  checked_in: { variant: "info", barClass: "bg-cyan-600" },
-  completed: { variant: "purple", barClass: "bg-purple-600" },
-  cancelled: { variant: "danger", barClass: "bg-rose-500" },
-  expired: { variant: "secondary", barClass: "bg-slate-400" },
-  rejected: { variant: "danger", barClass: "bg-orange-500" },
-  no_show: { variant: "warning", barClass: "bg-amber-600" },
-}
-
-const CANCEL_REASON_LABELS = {
-  patient_request: "Bệnh nhân yêu cầu hủy",
-  patient_early_cancel: "Bệnh nhân hủy sớm (>24h)",
-  patient_late_cancel: "Bệnh nhân hủy muộn (<24h)",
-  doctor_rejected: "Bác sĩ từ chối tiếp nhận",
-  doctor_emergency: "Bác sĩ có lịch khẩn cấp",
-  admin_override: "Quản trị viên can thiệp hủy",
-  system_expired: "Hệ thống tự động hết hạn",
-  unspecified: "Chưa ghi rõ lý do",
-}
-
-function formatVnd(value) {
-  return `${Number(value || 0).toLocaleString("vi-VN")} ₫`
-}
+import {
+  BOOKING_STATUS_META,
+  CANCEL_REASON_LABELS,
+  formatVnd,
+} from "@/lib/adminFormatters"
 
 function toIsoDate(date) {
   const year = date.getFullYear()
@@ -58,8 +31,7 @@ function toIsoDate(date) {
   return `${year}-${month}-${day}`
 }
 
-export default function AdminReportsPage() {
-  const { user, loading: authLoading } = useAuth()
+function AdminReportsContent() {
   const [filters, setFilters] = useState({
     from_date: "",
     to_date: "",
@@ -82,12 +54,10 @@ export default function AdminReportsPage() {
     to_date: filters.to_date,
     limit: filters.limit,
     revision,
-    userId: user?.id ?? null,
-    role: user?.role ?? null,
   })
 
   useEffect(() => {
-    if (authLoading || user?.role !== "admin" || dateRangeError) {
+    if (dateRangeError) {
       return
     }
 
@@ -116,7 +86,7 @@ export default function AdminReportsPage() {
     return () => {
       cancelled = true
     }
-  }, [authLoading, user?.role, dateRangeError, filters.from_date, filters.to_date, filters.limit, requestKey])
+  }, [dateRangeError, filters.from_date, filters.to_date, filters.limit, requestKey])
 
   const applyPreset = (daysBack) => {
     if (daysBack === null) {
@@ -131,65 +101,6 @@ export default function AdminReportsPage() {
       from_date: toIsoDate(start),
       to_date: toIsoDate(end),
     }))
-  }
-
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <div className="flex items-center gap-3 text-slate-600 text-sm font-medium">
-          <Loader2 className="w-5 h-5 animate-spin text-sage-600" />
-          <span>Đang kiểm tra phiên đăng nhập Quản trị…</span>
-        </div>
-      </div>
-    )
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <Card className="max-w-md w-full border-slate-200">
-          <CardHeader>
-            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center mb-2">
-              <Lock className="w-5 h-5 text-amber-600" />
-            </div>
-            <CardTitle>Yêu cầu đăng nhập Quản trị viên</CardTitle>
-            <CardDescription>
-              Dữ liệu báo cáo tài chính và vận hành được bảo vệ bởi API Quản trị MedSi. Vui lòng đăng nhập bằng tài khoản có quyền <code>admin</code>.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-3">
-            <Button asChild className="w-full">
-              <Link to="/login" state={{ returnTo: "/admin/reports" }}>
-                Đăng nhập tài khoản Quản trị
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (user.role !== "admin") {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <Card className="max-w-md w-full border-rose-200">
-          <CardHeader>
-            <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center mb-2">
-              <ShieldAlert className="w-5 h-5 text-rose-600" />
-            </div>
-            <CardTitle>Không có quyền truy cập (403)</CardTitle>
-            <CardDescription>
-              Tài khoản hiện tại (<strong>{user.email}</strong> — vai trò <code>{user.role}</code>) không được phép xem báo cáo quản trị hệ thống.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" className="w-full">
-              <Link to="/">Quay về trang chủ</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
   }
 
   const isLoading = !dateRangeError && reportState.key !== requestKey
@@ -223,41 +134,12 @@ export default function AdminReportsPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      {/* Admin Header Banner */}
-      <div className="bg-sage-900 text-white py-8 px-4 sm:px-6 lg:px-8 shadow-inner">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Dữ liệu thực từ API • DL-25 / CF-53</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Báo Cáo & Thống Kê Vận Hành
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              Tổng hợp trực tiếp từ Backend Admin Reports API: 9 trạng thái lịch, Doanh thu ròng, Tỷ lệ hủy và Xếp hạng nổi bật.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="hidden md:flex bg-white px-3 py-1.5 rounded-lg shadow-xs">
-              <img src="/logo.png" alt="MedSi" className="h-8 w-auto object-contain" />
-            </div>
-            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
-              <Link to="/admin/bookings">
-                <ClipboardList className="w-4 h-4 mr-1.5 text-amber-400" />
-                <span>Quản Lý Lịch Hẹn</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
-              <Link to="/admin/catalog">
-                <Database className="w-4 h-4 mr-1.5 text-amber-400" />
-                <span>Danh Mục & Slots</span>
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+      <AdminHeader
+        badge="Dữ liệu thực từ API • S4-37 (DL-25 / CF-53)"
+        badgeIcon={BarChart3}
+        title="Báo Cáo & Thống Kê Vận Hành"
+        subtitle="Tổng hợp trực tiếp từ Backend Admin Reports API: 9 trạng thái lịch, Doanh thu ròng, Tỷ lệ hủy và Xếp hạng nổi bật."
+      />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Filter Bar */}
@@ -406,7 +288,6 @@ export default function AdminReportsPage() {
 
         {/* Section 2 & Section 3 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Báo cáo 1: Phân bổ 9 trạng thái lịch hẹn */}
           <Card className="lg:col-span-2 border-slate-200">
             <CardHeader className="pb-4">
               <div className="flex items-center justify-between gap-2">
@@ -426,7 +307,7 @@ export default function AdminReportsPage() {
                 </p>
               ) : (
                 bookingStatus.details.map((item) => {
-                  const style = STATUS_BADGE_MAP[item.status] || { variant: "secondary", barClass: "bg-slate-400" }
+                  const style = BOOKING_STATUS_META[item.status] || { variant: "secondary", barClass: "bg-slate-400" }
                   const barWidth = Math.max(item.percentage > 0 ? 4 : 0, Math.min(100, Number(item.percentage || 0)))
                   return (
                     <div key={item.status} className="space-y-1.5">
@@ -454,7 +335,6 @@ export default function AdminReportsPage() {
             </CardContent>
           </Card>
 
-          {/* Báo cáo 3: Tỷ lệ hủy theo nguyên nhân */}
           <Card className="border-slate-200">
             <CardHeader className="pb-4">
               <div className="flex items-center justify-between gap-2">
@@ -605,5 +485,13 @@ export default function AdminReportsPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function AdminReportsPage() {
+  return (
+    <AdminGuard returnTo="/admin/reports">
+      <AdminReportsContent />
+    </AdminGuard>
   )
 }
