@@ -55,6 +55,27 @@ class HospitalBookingTicketTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_hospital_catalog_and_search_work_before_slots_are_published(): void
+    {
+        $this->slot->update(['status' => 'blocked']);
+        DB::table('hospitals')->where('id', $this->hospital)->update([
+            'name' => 'Bệnh viện kiểm thử', 'address' => '201B Đường Kiểm Thử', 'description' => 'Mô tả bệnh viện',
+        ]);
+        $this->getJson('/api/hospitals')->assertOk()
+            ->assertJsonFragment(['id' => $this->hospital, 'description' => 'Mô tả bệnh viện'])
+            ->assertJsonFragment(['name' => 'Test Exam', 'specialty' => 'Test Specialty']);
+        foreach (['benh vien kiem thu', '201B', 'Test Specialty', 'Test Exam'] as $keyword) {
+            $this->getJson('/api/directory?q='.rawurlencode($keyword))->assertOk()
+                ->assertJsonFragment(['id' => $this->hospital, 'kind' => 'hospital']);
+        }
+        $this->getJson('/api/directory?specialty='.$this->specialty)->assertOk()
+            ->assertJsonFragment(['id' => $this->hospital, 'kind' => 'hospital']);
+        Sanctum::actingAs($this->patient);
+        $this->getJson('/api/hospitals/'.$this->hospital.'/booking-options')->assertOk()
+            ->assertJsonPath('data.specialties.0.id', $this->specialty);
+        $this->getJson('/api/hospitals/'.$this->hospital.'/slots')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_hospital_booking_holds_once_masks_snapshot_and_confirms_with_one_ticket(): void
     {
         Sanctum::actingAs($this->patient);
@@ -262,6 +283,59 @@ class HospitalBookingTicketTest extends TestCase
         $this->getJson('/api/me/bookings')->assertUnauthorized();
         $this->getJson('/api/bookings/1/ticket')->assertUnauthorized();
         $this->postJson('/api/tickets/check-in', ['qr_token' => 'test'])->assertUnauthorized();
+    }
+
+    public function test_patient_can_cancel_pending_payment_and_confirmed_booking_before_24_hours(): void
+    {
+        $pending = $this->book();
+        $this->assertSame('pending_payment', $pending->status->value);
+        $this->assertSame(1, $this->slot->fresh()->booked_count);
+
+        Sanctum::actingAs($this->patient);
+        $this->postJson('/api/hospital-bookings/'.$pending->id.'/cancel', [
+            'reason' => 'Đổi kế hoạch cá nhân',
+        ])->assertOk()->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertSame('cancelled', $pending->fresh()->status->value);
+        $this->assertSame(0, $this->slot->fresh()->booked_count);
+
+        $confirmed = $this->confirm($this->book());
+        $this->assertSame('confirmed', $confirmed->status->value);
+        $ticket = Ticket::where('booking_id', $confirmed->id)->firstOrFail();
+        $this->assertSame(TicketStatus::ISSUED, $ticket->status);
+
+        $this->travelTo(now()->setDate(2026, 11, 5)->setTime(10, 0));
+
+        $res = $this->postJson('/api/hospital-bookings/'.$confirmed->id.'/cancel', [
+            'reason' => 'Bận việc đột xuất',
+        ])->assertOk();
+
+        $res->assertJsonPath('data.status', 'cancelled');
+        $this->assertSame('cancelled', $confirmed->fresh()->status->value);
+        $this->assertSame(TicketStatus::CANCELLED, $ticket->fresh()->status);
+        $this->assertSame(0, $this->slot->fresh()->booked_count);
+
+        $this->assertDatabaseHas('refunds', [
+            'booking_id' => $confirmed->id,
+            'exam_fee_refunded' => 200000,
+            'service_fee_refunded' => 0,
+            'status' => 'requested',
+        ]);
+    }
+
+    public function test_patient_cannot_cancel_confirmed_booking_under_24_hours(): void
+    {
+        $confirmed = $this->confirm($this->book());
+
+        $this->travelTo(now()->setDate(2026, 11, 6)->setTime(12, 0));
+
+        Sanctum::actingAs($this->patient);
+        $this->postJson('/api/hospital-bookings/'.$confirmed->id.'/cancel', [
+            'reason' => 'Muốn hủy cận giờ',
+        ])->assertStatus(422)
+          ->assertJsonFragment(['message' => 'Lịch còn dưới 24 giờ; vui lòng liên hệ Admin.']);
+
+        $this->assertSame('confirmed', $confirmed->fresh()->status->value);
     }
 
     private function user(string $role, ?int $hospital = null): User

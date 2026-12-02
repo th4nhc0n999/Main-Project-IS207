@@ -16,7 +16,12 @@ return [
         'http://localhost:3000',
     ],
 
-    'allowed_origins_patterns' => [],
+    // 3.1. Cho phép tất cả subdomain trên các nền tảng deploy phổ biến
+    'allowed_origins_patterns' => [
+        '/^https:\/\/.*\.onrender\.com$/',
+        '/^https:\/\/.*\.vercel\.app$/',
+        '/^https:\/\/.*\.netlify\.app$/',
+    ],
 
     // 4. Cho phép gửi các header phổ biến (Authorization, Content-Type,...)
     'allowed_headers' => ['*'],

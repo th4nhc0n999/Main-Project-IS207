@@ -1,11 +1,11 @@
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom"
-import { AuthProvider } from "@/context/AuthContext"
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from "react-router-dom"
+import { AuthProvider, useAuth } from "@/context/AuthContext"
 import PageLayout from "@/components/layout/PageLayout"
+import ScrollToTop from "@/components/layout/ScrollToTop"
 
 // Core screens according to project specifications
 import DoctorAppointments from "@/pages/DoctorAppointments"
 import ProviderDirectory from "@/pages/ProviderDirectory"
-import AppointmentPreview from "@/pages/AppointmentPreview"
 import HomePage from "@/pages/HomePage"
 import SearchResultsPage from "@/pages/SearchResultsPage"
 import DoctorDetailPage from "@/pages/DoctorDetailPage"
@@ -27,10 +27,25 @@ function MyBookingsRoute() {
   return ['profiles', 'account'].includes(params.get('tab')) ? <MyBookingsPage /> : <BookingHistoryPage />
 }
 
+function DoctorBookingEntry() {
+  const [params] = useSearchParams()
+  const id = params.get('id')
+  return <Navigate replace to={id && /^\d+$/.test(id) ? '/doctors/' + id : '/doctors?type=doctor'} />
+}
+
+function AdminRoute() {
+  const { user, loading } = useAuth()
+  if (loading) return <p role="status">Đang kiểm tra đăng nhập…</p>
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin') return <p role="alert">Trang này chỉ dành cho quản trị viên.</p>
+  return <Outlet />
+}
+
 function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           {/* All main screens use PageLayout (Navbar + Outlet + Footer) */}
           <Route element={<PageLayout />}>
@@ -38,8 +53,8 @@ function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/dat-kham/bac-si" element={<ProviderDirectory/>}/>
             <Route path="/dat-kham/benh-vien" element={<ProviderDirectory hospital/>}/>
-            <Route path="/dat-lich/bac-si" element={<AppointmentPreview key="doctor"/>}/>
-            <Route path="/dat-lich/benh-vien" element={<AppointmentPreview key="hospital" hospital/>}/>
+            <Route path="/dat-lich/bac-si" element={<DoctorBookingEntry/>}/>
+            <Route path="/dat-lich/benh-vien" element={<HospitalBookingPage/>}/>
 
             {/* 2. Danh sách bác sĩ, bệnh viện */}
             <Route path="/doctors" element={<SearchResultsPage />} />
@@ -68,9 +83,11 @@ function App() {
             <Route path="/check-in" element={<CheckInPage />} />
 
             {/* 6. Trang quản trị Admin */}
-            <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
-            <Route path="/admin/bookings" element={<AdminBookingsPage />} />
-            <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
+              <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+              <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+            </Route>
 
             {/* Fallback 404 */}
             <Route path="*" element={<NotFoundPage />} />

@@ -9,20 +9,31 @@ import {
   Eye, 
   Database 
 } from "lucide-react"
-import { 
-  getStoredBookings, 
-  saveBookings, 
-  getStoredSlots, 
-  saveSlots, 
-  formatCurrency, 
-  formatDateVN 
-} from "@/lib/mockData"
+import { formatCurrency, formatDateVN } from "@/lib/mockData"
+import client from "@/api/axiosClient"
+import useApi from "@/api/useApi"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 
 export default function AdminBookingsPage() {
-  const [bookings, setBookings] = useState(() => getStoredBookings())
+  const [revision, refresh] = useState(0)
+  const [actionError, setActionError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const { data, error } = useApi("/admin/bookings", revision)
+  const bookings = useMemo(() => (data?.data || []).map(booking => ({
+    ...booking,
+    patient_name: booking.patient_snapshot?.full_name || "",
+    patient_phone: booking.patient_snapshot?.phone || "",
+    relationship: booking.patient_snapshot?.relationship,
+    doctor_name: booking.doctor?.name,
+    hospital_name: booking.hospital?.name,
+    specialty_name: booking.doctor?.specialty?.name || booking.exam_type?.specialty?.name,
+    exam_type_name: booking.exam_type?.name,
+    work_date: booking.slot?.work_date,
+    start_time: booking.slot?.start_time,
+    end_time: booking.slot?.end_time,
+  })), [data])
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [selectedDetailBooking, setSelectedDetailBooking] = useState(null)
@@ -30,13 +41,12 @@ export default function AdminBookingsPage() {
   // Metrics summary
   const metrics = useMemo(() => {
     const total = bookings.length
-    const pending = bookings.filter((b) => b.status === "pending").length
+    const pending = bookings.filter((b) => b.status === "pending_approval").length
     const confirmed = bookings.filter((b) => b.status === "confirmed").length
     const completed = bookings.filter((b) => b.status === "completed").length
     const cancelled = bookings.filter((b) => b.status === "cancelled").length
     const totalRevenue = bookings
-      .filter((b) => b.status !== "cancelled")
-      .reduce((acc, b) => acc + (b.payment?.total_amount || 0), 0)
+      .reduce((acc, b) => acc + Number(b.payment?.received_amount || 0) - Number(b.payment?.refunded_amount || 0), 0)
 
     return { total, pending, confirmed, completed, cancelled, totalRevenue }
   }, [bookings])
@@ -57,55 +67,32 @@ export default function AdminBookingsPage() {
     })
   }, [bookings, searchTerm, statusFilter])
 
-  // Action: Update status (confirm, complete, cancel)
-  const handleUpdateStatus = (bookingId, newStatus) => {
-    const targetBooking = bookings.find(b => b.id === bookingId)
-
-    const updated = bookings.map((b) => {
-      if (b.id === bookingId) {
-        return {
-          ...b,
-          status: newStatus,
-          updated_at: new Date().toISOString(),
-          payment: {
-            ...b.payment,
-            status: newStatus === "completed" ? "paid" : b.payment?.status,
-          }
-        }
+  async function handleUpdateStatus(bookingId, newStatus) {
+    if (busy) return
+    const reason = newStatus === "cancelled" ? window.prompt("Lý do hủy lịch")?.trim() : null
+    if (newStatus === "cancelled" && !reason) return
+    setBusy(true)
+    setActionError("")
+    try {
+      if (newStatus === "confirmed") {
+        await client.post(`/admin/demo/bookings/${bookingId}/override-decision`, { decision: "approve" })
+      } else if (newStatus === "completed") {
+        await client.post(`/admin/bookings/${bookingId}/complete`)
+      } else {
+        await client.post(`/admin/bookings/${bookingId}/cancel`, { reason })
       }
-      return b
-    })
-
-    setBookings(updated)
-    saveBookings(updated)
-
-    // If cancelled, free slot booked_count
-    if (newStatus === "cancelled" && targetBooking && targetBooking.status !== "cancelled") {
-      const allSlots = getStoredSlots()
-      const updatedSlots = allSlots.map((s) => {
-        if (s.id === targetBooking.slot_id && s.booked_count > 0) {
-          return {
-            ...s,
-            booked_count: s.booked_count - 1,
-            status: "available",
-          }
-        }
-        return s
-      })
-      saveSlots(updatedSlots)
-    }
-
-    if (selectedDetailBooking?.id === bookingId) {
-      setSelectedDetailBooking({
-        ...selectedDetailBooking,
-        status: newStatus,
-      })
+      setSelectedDetailBooking(null)
+      refresh(value => value + 1)
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setBusy(false)
     }
   }
 
   const getStatusBadge = (status) => {
     switch (status) {
-      case "pending":
+      case "pending_approval":
         return <Badge variant="warning" className="text-[10px] font-semibold"><Clock className="w-3 h-3 mr-1" /> Chờ Duyệt</Badge>
       case "confirmed":
         return <Badge variant="success" className="text-[10px] font-semibold"><CheckCircle2 className="w-3 h-3 mr-1" /> Đã Duyệt</Badge>
@@ -120,6 +107,8 @@ export default function AdminBookingsPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
+      {(error || actionError) && <p role="alert" className="mx-auto max-w-7xl p-4 text-red-700">{error || actionError}</p>}
+      {!data && !error && <p role="status" className="mx-auto max-w-7xl p-4">Đang tải lịch hẹn…</p>}
       {/* Admin Top Header */}
       <div className="bg-sage-900 text-white py-8 px-4 sm:px-6 lg:px-8 shadow-inner">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -136,7 +125,10 @@ export default function AdminBookingsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex bg-white px-3 py-1.5 rounded-lg shadow-xs">
+              <img src="/logo.png" alt="MedSi" className="h-8 w-auto object-contain" />
+            </div>
             <Button asChild variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-semibold">
               <Link to="/admin/catalog">
                 <Database className="w-4 h-4 mr-1.5 text-amber-400" />
@@ -152,31 +144,31 @@ export default function AdminBookingsPage() {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Tổng lượt đặt</span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{metrics.total}</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">{metrics.total}</div>
             <span className="text-[10px] text-slate-500">Toàn bộ phiếu khám</span>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-amber-200 bg-amber-50/30 shadow-sm">
             <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Chờ duyệt</span>
-            <div className="text-2xl font-black text-amber-600 mt-1">{metrics.pending}</div>
+            <div className="text-2xl font-bold text-amber-600 mt-1">{metrics.pending}</div>
             <span className="text-[10px] text-amber-600">Cần xử lý ngay</span>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/30 shadow-sm">
             <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Đã duyệt</span>
-            <div className="text-2xl font-black text-emerald-600 mt-1">{metrics.confirmed}</div>
+            <div className="text-2xl font-bold text-emerald-600 mt-1">{metrics.confirmed}</div>
             <span className="text-[10px] text-emerald-600">Sẵn sàng phục vụ</span>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-purple-200 bg-purple-50/30 shadow-sm">
             <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider block">Đã khám xong</span>
-            <div className="text-2xl font-black text-purple-600 mt-1">{metrics.completed}</div>
+            <div className="text-2xl font-bold text-purple-600 mt-1">{metrics.completed}</div>
             <span className="text-[10px] text-purple-600">Hoàn tất quy trình</span>
           </div>
 
           <div className="col-span-2 lg:col-span-1 bg-white p-4 rounded-2xl border border-sage-200 bg-sage-50/30 shadow-sm">
-            <span className="text-[11px] font-bold text-sage-700 uppercase tracking-wider block">Doanh thu dự kiến</span>
-            <div className="text-xl font-black text-sage-600 mt-1">{formatCurrency(metrics.totalRevenue)}</div>
+            <span className="text-[11px] font-bold text-sage-700 uppercase tracking-wider block">Doanh thu ròng</span>
+            <div className="text-xl font-bold text-sage-600 mt-1">{formatCurrency(metrics.totalRevenue)}</div>
             <span className="text-[10px] text-sage-600">Bao gồm phí dịch vụ</span>
           </div>
         </div>
@@ -199,7 +191,7 @@ export default function AdminBookingsPage() {
 
           {/* Status Filter Buttons */}
           <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
-            {["all", "pending", "confirmed", "completed", "cancelled"].map((st) => (
+            {["all", "pending_approval", "confirmed", "completed", "cancelled"].map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
@@ -209,7 +201,7 @@ export default function AdminBookingsPage() {
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
-                {st === "all" ? "Tất cả" : st === "pending" ? "Chờ duyệt" : st === "confirmed" ? "Đã duyệt" : st === "completed" ? "Đã khám" : "Đã hủy"}
+                {st === "all" ? "Tất cả" : st === "pending_approval" ? "Chờ duyệt" : st === "confirmed" ? "Đã duyệt" : st === "completed" ? "Đã khám" : "Đã hủy"}
               </button>
             ))}
           </div>
@@ -294,10 +286,10 @@ export default function AdminBookingsPage() {
                           </Button>
 
                           {/* Quick Confirm */}
-                          {b.status === "pending" && (
+                          {b.status === "pending_approval" && (
                             <Button
                               size="sm"
-                              onClick={() => handleUpdateStatus(b.id, "confirmed")}
+                              disabled={busy} onClick={() => handleUpdateStatus(b.id, "confirmed")}
                               className="h-8 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
                               title="Duyệt lịch hẹn"
                             >
@@ -307,10 +299,10 @@ export default function AdminBookingsPage() {
                           )}
 
                           {/* Complete visit */}
-                          {b.status === "confirmed" && (
+                          {b.status === "checked_in" && (
                             <Button
                               size="sm"
-                              onClick={() => handleUpdateStatus(b.id, "completed")}
+                              disabled={busy} onClick={() => handleUpdateStatus(b.id, "completed")}
                               className="h-8 px-2.5 bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs"
                               title="Xác nhận hoàn thành khám"
                             >
@@ -319,11 +311,11 @@ export default function AdminBookingsPage() {
                           )}
 
                           {/* Cancel booking */}
-                          {(b.status === "pending" || b.status === "confirmed") && (
+                          {b.status === "confirmed" && (
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleUpdateStatus(b.id, "cancelled")}
+                              disabled={busy} onClick={() => handleUpdateStatus(b.id, "cancelled")}
                               className="h-8 px-2 text-rose-600 border-rose-200 hover:bg-rose-50 text-xs"
                               title="Hủy phiếu khám"
                             >
@@ -395,32 +387,32 @@ export default function AdminBookingsPage() {
 
             {/* Quick Status Modifiers */}
             <div className="pt-2 flex flex-wrap gap-2 justify-end border-t border-slate-100">
-              {selectedDetailBooking.status === "pending" && (
+              {selectedDetailBooking.status === "pending_approval" && (
                 <Button
                   size="sm"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                  onClick={() => handleUpdateStatus(selectedDetailBooking.id, "confirmed")}
+                  disabled={busy} onClick={() => handleUpdateStatus(selectedDetailBooking.id, "confirmed")}
                 >
                   <CheckCircle2 className="w-4 h-4 mr-1" />
                   Duyệt lịch hẹn
                 </Button>
               )}
 
-              {selectedDetailBooking.status === "confirmed" && (
+              {selectedDetailBooking.status === "checked_in" && (
                 <Button
                   size="sm"
                   className="bg-purple-600 hover:bg-purple-700 text-white font-bold"
-                  onClick={() => handleUpdateStatus(selectedDetailBooking.id, "completed")}
+                  disabled={busy} onClick={() => handleUpdateStatus(selectedDetailBooking.id, "completed")}
                 >
                   Xác nhận hoàn thành khám
                 </Button>
               )}
 
-              {(selectedDetailBooking.status === "pending" || selectedDetailBooking.status === "confirmed") && (
+              {selectedDetailBooking.status === "confirmed" && (
                 <Button
                   variant="destructive"
                   size="sm"
-                  onClick={() => handleUpdateStatus(selectedDetailBooking.id, "cancelled")}
+                  disabled={busy} onClick={() => handleUpdateStatus(selectedDetailBooking.id, "cancelled")}
                 >
                   Hủy lịch hẹn
                 </Button>

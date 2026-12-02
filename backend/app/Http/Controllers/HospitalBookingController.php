@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\BookingEvent;
+use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Slot;
 use App\Services\BookingReadService;
@@ -17,15 +18,28 @@ class HospitalBookingController extends Controller
 {
     public function hospitals(): JsonResponse
     {
-        return response()->json(['data' => DB::table('hospitals')->whereNull('deleted_at')
-            ->orderBy('name')->get(['id', 'name', 'address', 'city'])]);
+        $exams = DB::table('exam_types as e')->leftJoin('specialties as s', 's.id', '=', 'e.specialty_id')
+            ->whereNull('e.deleted_at')->orderBy('e.name')
+            ->get(['e.hospital_id', 'e.name', 'e.price', 's.name as specialty'])->groupBy('hospital_id');
+        $hospitals = DB::table('hospitals')->whereNull('deleted_at')->orderBy('name')
+            ->get(['id', 'name', 'address', 'city', 'description']);
+        foreach ($hospitals as $hospital) {
+            $hospital->exam_types = $exams->get($hospital->id, collect())->values();
+        }
+
+        return response()->json(['data' => $hospitals]);
     }
 
     public function options(Request $request, int $hospital): JsonResponse
     {
         $record = $this->hospital($hospital);
         $exams = DB::table('exam_types')->where('hospital_id', $hospital)->whereNull('deleted_at')->orderBy('name')->get();
-        $specialties = DB::table('specialties')->whereIn('id', DB::table('slots')->where('owner_type', 'hospital')->where('owner_id', $hospital)->select('specialty_id'))
+        $specialtyIds = $exams->pluck('specialty_id')->filter();
+        if ($exams->contains('specialty_id', null)) {
+            $specialtyIds = $specialtyIds->merge(DB::table('slots')->where('owner_type', 'hospital')
+                ->where('owner_id', $hospital)->where('work_date', '>=', today()->toDateString())->distinct()->pluck('specialty_id'));
+        }
+        $specialties = DB::table('specialties')->whereIn('id', $specialtyIds->unique())
             ->orderBy('name')->get(['id', 'code', 'name']);
         $profiles = DB::table('patient_profiles')->where('user_id', $request->user()->id)->whereNull('deleted_at')
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('patient_consents')->whereColumn('patient_profile_id', 'patient_profiles.id')
@@ -117,6 +131,46 @@ class HospitalBookingController extends Controller
         $booking = $stateMachine->apply($booking, BookingEvent::T01, $request->user(), ['ip_address' => $request->ip()]);
 
         return response()->json(['data' => $read->detail($request->user(), $booking->id)], $booking->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function cancel(Request $request, int $booking, BookingStateMachine $stateMachine, BookingReadService $read): JsonResponse
+    {
+        $instance = Booking::query()->findOrFail($booking);
+        abort_unless((int) $instance->user_id === (int) $request->user()->id || $request->user()->role === 'admin', 403, 'Bạn không có quyền thao tác trên lịch này.');
+
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $event = match ($instance->status) {
+            BookingStatus::PENDING_PAYMENT => BookingEvent::T04,
+            BookingStatus::CONFIRMED => BookingEvent::T10,
+            default => throw ValidationException::withMessages(['status' => 'Không thể hủy lịch ở trạng thái '.$instance->status->value.'.']),
+        };
+
+        $reason = trim((string) ($data['reason'] ?? ''));
+        if ($event === BookingEvent::T10 && $reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Vui lòng cung cấp lý do hủy lịch.']);
+        }
+        if ($reason === '') {
+            $reason = 'Bệnh nhân hủy giữ chỗ';
+        }
+
+        try {
+            $updated = $stateMachine->apply($instance, $event, $request->user(), [
+                'reason' => $reason,
+                'ip_address' => $request->ip(),
+            ]);
+        } catch (\App\Exceptions\Booking\InvalidBookingTransitionException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => $event === BookingEvent::T10
+                ? 'Đã hủy lịch khám thành công. Yêu cầu hoàn tiền đã được chuyển đến bộ phận tài chính.'
+                : 'Đã hủy giữ chỗ thành công.',
+            'data' => $read->detail($request->user(), $updated->id),
+        ]);
     }
 
     private function hospital(int $id): object
