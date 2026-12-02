@@ -74,7 +74,7 @@ class PatientProfileController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $result = $this->profileService->deleteProfile($patientProfile);
+        $result = $this->profileService->deleteProfile($patientProfile, $request->user());
 
         return response()->json([
             'success' => true,
