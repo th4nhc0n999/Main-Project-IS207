@@ -104,17 +104,24 @@ function ProfileForm({
     guardian_name: initialData?.guardian_name || '',
     guardian_phone: initialData?.guardian_phone || '',
     guardian_relationship: initialData?.guardian_relationship || '',
-    consent_agreed: true,
+    consent_agreed: isEdit,
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // Check if age is under 16
+  // Check if age is under 16 (matching Carbon->age < 16)
   const isUnder16 = (() => {
     if (!formData.dob) return false
-    const birthYear = new Date(formData.dob).getFullYear()
-    const currentYear = new Date().getFullYear()
-    return currentYear - birthYear < 16
+    const parts = formData.dob.split('T')[0].split('-').map(Number)
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return false
+    const [year, month, day] = parts
+    const today = new Date()
+    let age = today.getFullYear() - year
+    const mDiff = today.getMonth() + 1 - month
+    if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
+      age -= 1
+    }
+    return age < 16
   })()
 
   const districtList = formData.province && DISTRICTS_BY_PROVINCE[formData.province]
@@ -143,7 +150,7 @@ function ProfileForm({
       relationship: formData.relationship || 'Bản thân',
       identity_card_number: formData.identity_card_number?.trim() || undefined,
       health_insurance_code: formData.health_insurance_code?.trim() || undefined,
-      consent_agreed: true,
+      consent_agreed: isEdit ? true : Boolean(formData.consent_agreed),
     }
 
     if (isUnder16) {
@@ -154,50 +161,20 @@ function ProfileForm({
 
     try {
       if (isEdit) {
-        // Update existing profile
-        try {
-          const res = await client.put(`/patient-profiles/${initialData.id}`, apiPayload)
-          const updatedRecord = { ...formData, ...(res.data?.data || res.data) }
-          onUpdated ? onUpdated(updatedRecord) : onCreated?.(updatedRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          // Mock mode fallback
-          const localUpdated = { ...initialData, ...formData }
-          onUpdated ? onUpdated(localUpdated) : onCreated?.(localUpdated)
-          onClose()
-        }
+        const res = await client.put(`/patient-profiles/${initialData.id}`, apiPayload)
+        const updatedRecord = { ...formData, ...(res.data || res) }
+        onUpdated ? onUpdated(updatedRecord) : onCreated?.(updatedRecord)
+        onClose()
       } else {
-        // Create new profile
-        try {
-          const res = await client.post('/patient-profiles', apiPayload)
-          const newRecord = { ...formData, ...(res.data?.data || res.data) }
-          onCreated(newRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          if (apiErr.response?.data?.message) {
-            setError(apiErr.response.data.message)
-            return
-          }
-          // Mock mode fallback
-          const localNew = {
-            id: Date.now(),
-            ...formData,
-            is_default: false,
-          }
-          onCreated(localNew)
-          onClose()
-        }
+        const res = await client.post('/patient-profiles', apiPayload)
+        const newRecord = { ...formData, ...(res.data || res) }
+        onCreated(newRecord)
+        onClose()
       }
     } catch (err) {
-      setError(err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
+      const errObj = err.errors || err.raw?.response?.data?.errors
+      const fieldErrors = errObj ? Object.values(errObj).flat().join(' ') : ''
+      setError(fieldErrors || err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
     } finally {
       setBusy(false)
     }
@@ -501,7 +478,6 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">Họ tên giám hộ *</label>
                   <input
-                    required
                     name="guardian_name"
                     placeholder="Họ tên cha/mẹ/người nuôi dưỡng"
                     className="w-full rounded border border-slate-300 p-2 text-xs bg-white"
@@ -512,7 +488,6 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">SĐT giám hộ *</label>
                   <input
-                    required
                     type="tel"
                     name="guardian_phone"
                     placeholder="09xx xxx xxx"
@@ -524,7 +499,6 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">Quan hệ với trẻ *</label>
                   <input
-                    required
                     name="guardian_relationship"
                     placeholder="Cha / Mẹ / Giám hộ"
                     className="w-full rounded border border-slate-300 p-2 text-xs bg-white"
@@ -544,7 +518,6 @@ function ProfileForm({
                 name="consent_agreed"
                 checked={formData.consent_agreed}
                 onChange={handleChange}
-                required
                 className="mt-0.5 rounded text-sage-600 accent-[#2d5a27]"
               />
               <span>Tôi xác nhận thông tin trên là chính xác và đồng ý cho MedSi lưu trữ hồ sơ theo quy định.</span>

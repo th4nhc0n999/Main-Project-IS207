@@ -61,7 +61,12 @@ class PatientProfileController extends Controller
      */
     public function update(UpdatePatientProfileRequest $request, PatientProfile $patientProfile): PatientProfileResource
     {
-        $updated = $this->profileService->updateProfile($patientProfile, $request->validated());
+        $updated = $this->profileService->updateProfile(
+            $patientProfile,
+            $request->validated(),
+            $request->user(),
+            $request->ip()
+        );
         return new PatientProfileResource($updated);
     }
 
@@ -74,7 +79,11 @@ class PatientProfileController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $result = $this->profileService->deleteProfile($patientProfile);
+        $result = $this->profileService->deleteProfile(
+            $patientProfile,
+            $request->user(),
+            $request->ip()
+        );
 
         return response()->json([
             'success' => true,
@@ -88,7 +97,11 @@ class PatientProfileController extends Controller
      */
     public function restore(Request $request, int $id): JsonResponse
     {
-        $restored = $this->profileService->restoreProfile($id, $request->user());
+        $restored = $this->profileService->restoreProfile(
+            $id,
+            $request->user(),
+            $request->ip()
+        );
 
         return response()->json([
             'success' => true,
@@ -106,7 +119,11 @@ class PatientProfileController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $consent = $this->profileService->revokeConsent($patientProfile, $request->user());
+        $consent = $this->profileService->revokeConsent(
+            $patientProfile,
+            $request->user(),
+            $request->ip()
+        );
 
         return response()->json([
             'success' => true,
