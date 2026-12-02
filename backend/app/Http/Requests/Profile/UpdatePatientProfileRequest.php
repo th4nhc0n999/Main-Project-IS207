@@ -11,7 +11,8 @@ class UpdatePatientProfileRequest extends FormRequest
     public function authorize(): bool
     {
         $profile = $this->route('patient_profile');
-        return auth()->check() && $profile && $profile->user_id === $this->user()?->id;
+
+        return $profile && ($this->user()?->can('update', $profile) ?? false);
     }
 
     public function rules(): array

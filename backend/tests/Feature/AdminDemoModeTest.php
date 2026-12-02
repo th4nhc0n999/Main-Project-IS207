@@ -24,6 +24,7 @@ class AdminDemoModeTest extends TestCase
         parent::setUp();
         config(['database.default' => 'sqlite']);
         config(['database.connections.sqlite.database' => database_path('database.sqlite')]);
+        config(['payment.demo_gateway.enabled' => true]);
 
         $this->artisan('migrate:fresh --database=sqlite --force');
         $this->seed(DatabaseSeeder::class);
@@ -160,5 +161,40 @@ class AdminDemoModeTest extends TestCase
         $this->assertNotNull($logReject);
         $this->assertEquals('reject', $logReject->changes['decision']);
         $this->assertEquals('Bác sĩ bận hội chẩn đột xuất (demo)', $logReject->changes['reject_reason']);
+    }
+
+    public function test_admin_demo_actions_blocked_when_demo_mode_disabled(): void
+    {
+        Sanctum::actingAs($this->admin);
+        config(['payment.demo_gateway.enabled' => false]);
+
+        $doctor = Doctor::find(1);
+        $patientProfile = PatientProfile::firstOrCreate(
+            ['user_id' => $this->patient->id],
+            [
+                'full_name' => 'Demo Blocked Patient',
+                'relationship' => 'self',
+                'gender' => 'male',
+                'dob' => '1992-05-10',
+            ]
+        );
+        $slot = Slot::where('owner_type', 'doctor')->where('owner_id', $doctor->id)->where('status', 'available')->first();
+
+        $booking = Booking::create([
+            'code' => 'BK-DEMO-OFF',
+            'user_id' => $this->patient->id,
+            'patient_profile_id' => $patientProfile->id,
+            'booking_type' => 'doctor',
+            'doctor_id' => $doctor->id,
+            'slot_id' => $slot->id,
+            'patient_snapshot' => ['full_name' => 'Demo Blocked Patient'],
+            'status' => 'pending_payment',
+        ]);
+
+        $response = $this->postJson("/api/admin/demo/bookings/{$booking->id}/simulate-payment", [
+            'notes' => 'Should fail when demo flag disabled',
+        ]);
+
+        $response->assertStatus(422);
     }
 }

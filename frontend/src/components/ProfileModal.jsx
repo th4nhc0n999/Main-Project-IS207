@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
-import { X, Calendar, User, Check } from 'lucide-react'
-import client from '@/api/axiosClient'
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import { createPatientProfile, updatePatientProfile } from '@/api/profileApi'
 
 const PROVINCES = [
   'Thành phố Hồ Chí Minh',
@@ -74,8 +74,11 @@ const OCCUPATIONS = [
   'Khác',
 ]
 
-export default function ProfileModal({
-  isOpen,
+export default function ProfileModal({ isOpen, ...props }) {
+  return isOpen ? <ProfileForm key={props.initialData?.id || 'new'} {...props} /> : null
+}
+
+function ProfileForm({
   onClose,
   onCreated,
   onUpdated,
@@ -83,85 +86,35 @@ export default function ProfileModal({
 }) {
   const isEdit = Boolean(initialData && initialData.id)
 
-  const [formData, setFormData] = useState({
-    full_name: '',
-    phone: '',
-    dob: '',
-    gender: 'male',
-    province: '',
-    district: '',
-    ward: '',
-    address: '',
-    identity_card_number: '',
-    ethnicity: 'Kinh',
-    occupation: '',
-    health_insurance_code: '',
-    email: '',
-    relationship: 'Bản thân',
-    guardian_name: '',
-    guardian_phone: '',
-    guardian_relationship: '',
-    consent_agreed: true,
-  })
-
+  const [formData, setFormData] = useState(() => ({
+    full_name: initialData?.full_name || '',
+    phone: initialData?.phone || '',
+    dob: initialData?.dob || '',
+    gender: initialData?.gender || 'male',
+    province: initialData?.province || '',
+    district: initialData?.district || '',
+    ward: initialData?.ward || '',
+    address: initialData?.address || '',
+    identity_card_number: initialData?.identity_card_number || '',
+    ethnicity: initialData?.ethnicity || 'Kinh',
+    occupation: initialData?.occupation || '',
+    health_insurance_code: initialData?.health_insurance_code || '',
+    email: initialData?.email || '',
+    relationship: initialData?.relationship || 'Bản thân',
+    guardian_name: initialData?.guardian_name || '',
+    guardian_phone: initialData?.guardian_phone || '',
+    guardian_relationship: initialData?.guardian_relationship || '',
+    consent_agreed: isEdit,
+  }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (initialData) {
-      setFormData({
-        full_name: initialData.full_name || '',
-        phone: initialData.phone || '',
-        dob: initialData.dob || '',
-        gender: initialData.gender || 'male',
-        province: initialData.province || '',
-        district: initialData.district || '',
-        ward: initialData.ward || '',
-        address: initialData.address || '',
-        identity_card_number: initialData.identity_card_number || '',
-        ethnicity: initialData.ethnicity || 'Kinh',
-        occupation: initialData.occupation || '',
-        health_insurance_code: initialData.health_insurance_code || '',
-        email: initialData.email || '',
-        relationship: initialData.relationship || 'Bản thân',
-        guardian_name: initialData.guardian_name || '',
-        guardian_phone: initialData.guardian_phone || '',
-        guardian_relationship: initialData.guardian_relationship || '',
-        consent_agreed: true,
-      })
-    } else {
-      setFormData({
-        full_name: '',
-        phone: '',
-        dob: '',
-        gender: 'male',
-        province: '',
-        district: '',
-        ward: '',
-        address: '',
-        identity_card_number: '',
-        ethnicity: 'Kinh',
-        occupation: '',
-        health_insurance_code: '',
-        email: '',
-        relationship: 'Bản thân',
-        guardian_name: '',
-        guardian_phone: '',
-        guardian_relationship: '',
-        consent_agreed: true,
-      })
-    }
-    setError('')
-  }, [initialData, isOpen])
-
-  if (!isOpen) return null
 
   // Check if age is under 16
   const isUnder16 = (() => {
     if (!formData.dob) return false
-    const birthYear = new Date(formData.dob).getFullYear()
-    const currentYear = new Date().getFullYear()
-    return currentYear - birthYear < 16
+    const sixteenthBirthday = new Date(`${formData.dob}T00:00:00`)
+    sixteenthBirthday.setFullYear(sixteenthBirthday.getFullYear() + 16)
+    return new Date() < sixteenthBirthday
   })()
 
   const districtList = formData.province && DISTRICTS_BY_PROVINCE[formData.province]
@@ -190,7 +143,6 @@ export default function ProfileModal({
       relationship: formData.relationship || 'Bản thân',
       identity_card_number: formData.identity_card_number?.trim() || undefined,
       health_insurance_code: formData.health_insurance_code?.trim() || undefined,
-      consent_agreed: true,
     }
 
     if (isUnder16) {
@@ -201,50 +153,17 @@ export default function ProfileModal({
 
     try {
       if (isEdit) {
-        // Update existing profile
-        try {
-          const res = await client.put(`/patient-profiles/${initialData.id}`, apiPayload)
-          const updatedRecord = { ...formData, ...(res.data?.data || res.data) }
-          onUpdated ? onUpdated(updatedRecord) : onCreated?.(updatedRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          // Mock mode fallback
-          const localUpdated = { ...initialData, ...formData }
-          onUpdated ? onUpdated(localUpdated) : onCreated?.(localUpdated)
-          onClose()
-        }
+        const { data } = await updatePatientProfile(initialData.id, apiPayload)
+        const updatedRecord = { ...formData, ...data }
+        if (onUpdated) onUpdated(updatedRecord)
+        else onCreated?.(updatedRecord)
       } else {
-        // Create new profile
-        try {
-          const res = await client.post('/patient-profiles', apiPayload)
-          const newRecord = { ...formData, ...(res.data?.data || res.data) }
-          onCreated(newRecord)
-          onClose()
-        } catch (apiErr) {
-          if (apiErr.response?.data?.errors) {
-            setError(Object.values(apiErr.response.data.errors).flat().join(' '))
-            return
-          }
-          if (apiErr.response?.data?.message) {
-            setError(apiErr.response.data.message)
-            return
-          }
-          // Mock mode fallback
-          const localNew = {
-            id: Date.now(),
-            ...formData,
-            is_default: false,
-          }
-          onCreated(localNew)
-          onClose()
-        }
+        const { data } = await createPatientProfile({ ...apiPayload, consent_agreed: formData.consent_agreed })
+        onCreated({ ...formData, ...data })
       }
+      onClose()
     } catch (err) {
-      setError(err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
+      setError(Object.values(err.errors || {}).flat().join(' ') || err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
     } finally {
       setBusy(false)
     }

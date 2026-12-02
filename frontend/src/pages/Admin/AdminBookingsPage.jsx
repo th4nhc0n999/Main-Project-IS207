@@ -776,9 +776,10 @@ function AdminBookingsContent() {
             </p>
             <form onSubmit={submitConfirmNoShow} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lý do xác nhận vắng mặt</label>
+                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lý do xác nhận vắng mặt (bắt buộc)</label>
                 <textarea
                   rows={2}
+                  required
                   value={noShowReason}
                   onChange={(e) => setNoShowReason(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sage-500"

@@ -1,28 +1,6 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { 
-  Calendar, 
-  Clock, 
-  User, 
-  Stethoscope, 
-  CheckCircle2, 
-  AlertCircle, 
-  XCircle, 
-  Search, 
-  Printer, 
-  RotateCcw, 
-  Plus, 
-  Pencil, 
-  Trash2, 
-  LogOut, 
-  ShieldCheck, 
-  UserCheck, 
-  Phone, 
-  X,
-  Loader2,
-  Check,
-  Building2
-} from "lucide-react"
+import { Calendar, Clock, User, Stethoscope, CheckCircle2, AlertCircle, XCircle, Search, Printer, RotateCcw, Plus, Pencil, Trash2, LogOut, ShieldCheck, UserCheck, X, Loader2, Check, Building2 } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { 
   formatCurrency, 
@@ -83,7 +61,7 @@ export default function MyBookingsPage() {
   const [bookingActionMsg, setBookingActionMsg] = useState("")
 
   // Load Bookings
-  const loadBookings = async () => {
+  const loadBookings = useCallback(async () => {
     setLoadingBookings(true)
     try {
       const res = await fetchUserBookings({ status: statusFilter, q: searchQuery })
@@ -93,11 +71,12 @@ export default function MyBookingsPage() {
     } finally {
       setLoadingBookings(false)
     }
-  }
+  }, [statusFilter, searchQuery])
 
   useEffect(() => {
-    loadBookings()
-  }, [statusFilter, searchQuery])
+    const timer = setTimeout(loadBookings, 0)
+    return () => clearTimeout(timer)
+  }, [loadBookings])
 
   // Status counts based on all bookings
   const counts = useMemo(() => {
@@ -179,7 +158,8 @@ export default function MyBookingsPage() {
   }
 
   useEffect(() => {
-    loadProfiles()
+    const timer = setTimeout(loadProfiles, 0)
+    return () => clearTimeout(timer)
   }, [])
 
   // Open modal create
@@ -264,24 +244,16 @@ export default function MyBookingsPage() {
   // ==========================================
   // STATE: USER ACCOUNT INFO (Edit)
   // ==========================================
-  const [accountForm, setAccountForm] = useState({
+  const [accountDraft, setAccountDraft] = useState({})
+  const accountForm = {
     name: user?.name || "",
     phone: user?.phone || "",
     email: user?.email || "",
-  })
+    ...accountDraft,
+  }
   const [savingAccount, setSavingAccount] = useState(false)
   const [accountSuccessMsg, setAccountSuccessMsg] = useState("")
   const [accountErrorMsg, setAccountErrorMsg] = useState("")
-
-  useEffect(() => {
-    if (user) {
-      setAccountForm({
-        name: user.name || "",
-        phone: user.phone || "",
-        email: user.email || "",
-      })
-    }
-  }, [user])
 
   const handleSaveAccount = async (e) => {
     e.preventDefault()
@@ -298,6 +270,7 @@ export default function MyBookingsPage() {
         name: accountForm.name,
         phone: accountForm.phone,
       })
+      setAccountDraft({})
       setAccountSuccessMsg(res.message || "Cập nhật thông tin tài khoản thành công!")
       setTimeout(() => setAccountSuccessMsg(""), 4000)
     } catch (err) {
@@ -913,7 +886,7 @@ export default function MyBookingsPage() {
                     type="text"
                     required
                     value={accountForm.name}
-                    onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
+                    onChange={(e) => setAccountDraft({ ...accountDraft, name: e.target.value })}
                     className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500 focus:bg-white transition-all"
                   />
                 </div>
@@ -939,7 +912,7 @@ export default function MyBookingsPage() {
                     type="tel"
                     required
                     value={accountForm.phone}
-                    onChange={(e) => setAccountForm({ ...accountForm, phone: e.target.value })}
+                    onChange={(e) => setAccountDraft({ ...accountDraft, phone: e.target.value })}
                     placeholder="Ví dụ: 0901234567"
                     className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500 focus:bg-white transition-all"
                   />

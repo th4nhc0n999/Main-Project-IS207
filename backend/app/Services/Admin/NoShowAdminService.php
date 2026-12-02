@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Enums\BookingEvent;
+use App\Enums\BookingStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Refund;
@@ -36,7 +37,7 @@ class NoShowAdminService
             ->where('status', 'confirmed')
             ->get();
 
-        $eligible = new Collection();
+        $eligible = new Collection;
         $now = CarbonImmutable::now('Asia/Ho_Chi_Minh');
 
         foreach ($confirmedBookings as $booking) {
@@ -56,7 +57,7 @@ class NoShowAdminService
 
             $thresholdMinutes = $booking->booking_type === 'doctor' ? $docThresholdMinutes : $hospThresholdMinutes;
             $time = $booking->booking_type === 'doctor' ? $slot->start_time : $slot->end_time;
-            
+
             // Xử lý work_date để lấy đúng định dạng Y-m-d
             $rawDate = $slot->work_date;
             if ($rawDate instanceof \DateTimeInterface) {
@@ -94,23 +95,6 @@ class NoShowAdminService
             ]);
 
             // Ghi Audit Log hành động Admin xác nhận vắng mặt
-            AuditLog::create([
-                'actor_id' => $admin->id,
-                'actor_type' => 'user',
-                'action' => 'T11',
-                'entity_type' => 'booking',
-                'entity_id' => $updatedBooking->id,
-                'reason' => $reason ?? 'Xác nhận bệnh nhân vắng mặt (No-Show E12)',
-                'changes' => [
-                    'from' => 'confirmed',
-                    'to' => 'no_show',
-                    'ticket_status' => 'expired',
-                    'refund_amount' => 0,
-                ],
-                'ip_address' => request()->ip() ?? '127.0.0.1',
-                'occurred_at' => now(),
-            ]);
-
             return $updatedBooking;
         });
     }
@@ -130,7 +114,7 @@ class NoShowAdminService
         return DB::transaction(function () use ($bookingId, $resolution, $admin, $notes) {
             $booking = Booking::with(['payment'])->findOrFail($bookingId);
 
-            $statusValue = $booking->status instanceof \App\Enums\BookingStatus ? $booking->status->value : (string) $booking->status;
+            $statusValue = $booking->status instanceof BookingStatus ? $booking->status->value : (string) $booking->status;
 
             if ($statusValue !== 'no_show') {
                 throw new InvalidArgumentException("Chỉ có thể xử lý khiếu nại cho lịch ở trạng thái 'no_show' (hiện tại: {$statusValue}).");
@@ -154,7 +138,7 @@ class NoShowAdminService
                     'policy_case' => 'no_show_complaint_accepted',
                     'reason' => "Khiếu nại được Admin chấp thuận: {$notes}",
                     'status' => 'approved',
-                    'refund_ref' => 'REF-COMPLAINT-' . strtoupper(Str::random(8)),
+                    'refund_ref' => 'REF-COMPLAINT-'.strtoupper(Str::random(8)),
                     'requested_by' => $admin->id,
                     'approved_by' => $admin->id,
                     'requested_at' => now(),

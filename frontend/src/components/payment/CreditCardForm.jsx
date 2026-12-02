@@ -1,12 +1,5 @@
-import React, { useState } from 'react';
-import {
-  CreditCard,
-  Wifi,
-  ShieldCheck,
-  AlertCircle,
-  ArrowLeft,
-  Lock,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Wifi, AlertCircle, ArrowLeft, Lock } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 
@@ -17,7 +10,7 @@ export function CreditCardForm({ bookingCode, onContinue, onBack }) {
   const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
   const [phone, setPhone] = useState('0901234567');
-  const [email, setEmail] = useState('');
+  const email = '';
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 

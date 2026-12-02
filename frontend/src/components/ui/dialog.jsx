@@ -1,5 +1,3 @@
-import React from 'react';
-import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export function Dialog({ open, onClose, children }) {

@@ -55,6 +55,27 @@ class HospitalBookingTicketTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_hospital_catalog_and_search_work_before_slots_are_published(): void
+    {
+        $this->slot->update(['status' => 'blocked']);
+        DB::table('hospitals')->where('id', $this->hospital)->update([
+            'name' => 'Bệnh viện kiểm thử', 'address' => '201B Đường Kiểm Thử', 'description' => 'Mô tả bệnh viện',
+        ]);
+        $this->getJson('/api/hospitals')->assertOk()
+            ->assertJsonFragment(['id' => $this->hospital, 'description' => 'Mô tả bệnh viện'])
+            ->assertJsonFragment(['name' => 'Test Exam', 'specialty' => 'Test Specialty']);
+        foreach (['benh vien kiem thu', '201B', 'Test Specialty', 'Test Exam'] as $keyword) {
+            $this->getJson('/api/directory?q='.rawurlencode($keyword))->assertOk()
+                ->assertJsonFragment(['id' => $this->hospital, 'kind' => 'hospital']);
+        }
+        $this->getJson('/api/directory?specialty='.$this->specialty)->assertOk()
+            ->assertJsonFragment(['id' => $this->hospital, 'kind' => 'hospital']);
+        Sanctum::actingAs($this->patient);
+        $this->getJson('/api/hospitals/'.$this->hospital.'/booking-options')->assertOk()
+            ->assertJsonPath('data.specialties.0.id', $this->specialty);
+        $this->getJson('/api/hospitals/'.$this->hospital.'/slots')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_hospital_booking_holds_once_masks_snapshot_and_confirms_with_one_ticket(): void
     {
         Sanctum::actingAs($this->patient);

@@ -9,6 +9,7 @@ use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class DirectoryController extends Controller
 {
@@ -32,17 +33,28 @@ class DirectoryController extends Controller
         $cities = (clone $hospitals)->pluck('city')->merge((clone $doctors)->pluck('d.city'))->unique()->sort()->values();
         if (isset($filters['specialty'])) {
             $doctors->where('d.specialty_id', $filters['specialty']);
-            $hospitals->whereIn('id', DB::table('slots')->select('owner_id')->where('owner_type', 'hospital')->where('specialty_id', $filters['specialty']));
+            $hospitals->whereIn('id', DB::table('exam_types')->select('hospital_id')
+                ->whereNull('deleted_at')->where('specialty_id', $filters['specialty']));
         }
+        $needle = Str::lower(Str::ascii(trim($filters['q'] ?? '')));
+        $hospitalExams = $needle === '' ? collect() : DB::table('exam_types as e')
+            ->leftJoin('specialties as s', 's.id', '=', 'e.specialty_id')->whereNull('e.deleted_at')
+            ->get(['e.hospital_id', 'e.name as exam', 's.name as specialty'])->groupBy('hospital_id');
         $rows = collect();
         foreach ([['doctor', $doctors, 'd.'], ['hospital', $hospitals, '']] as [$kind,$query,$prefix]) {
             if (isset($filters['city'])) {
                 $query->where($prefix.'city', $filters['city']);
             }
-            if (isset($filters['q'])) {
-                $query->where($prefix.'name', 'like', '%'.$filters['q'].'%');
-            }
             foreach ($query->orderBy($prefix.'name')->get() as $row) {
+                if ($needle !== '') {
+                    $terms = $kind === 'hospital'
+                        ? $hospitalExams->get($row->id, collect())->flatMap(fn ($exam) => [$exam->exam, $exam->specialty])->all()
+                        : [$row->specialty];
+                    $searchable = implode(' ', [$row->name, $row->address, $row->city, $row->hospital ?? '', ...$terms]);
+                    if (! str_contains(Str::lower(Str::ascii($searchable)), $needle)) {
+                        continue;
+                    }
+                }
                 $row->kind = $kind;
                 if (isset($filters['lat'])) {
                     if ($row->latitude === null || $row->longitude === null) {

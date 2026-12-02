@@ -21,7 +21,7 @@ Theo quyết định DL-21 (CF-57), toàn bộ các quy tắc bảo mật mang t
 | SEC-07 | BR-AUTH-07 | Bệnh nhân chỉ xem và quản lý hồ sơ, lịch khám của chính mình (`user_id = auth->id`). | DL-02, DL-14 |
 | SEC-08 | BR-AUTH-08 | Không dùng tài khoản / vai trò Kiosk độc lập; check-in thực hiện bởi nhân viên cơ sở (`staff`) hoặc Admin. | DL-02, CF-25 |
 | SEC-09 | BR-AUTH-09 | Giới hạn quyền huỷ lịch: Bệnh nhân chỉ được huỷ trực tuyến khi còn từ 24 giờ trước giờ khám; dưới 24 giờ phải qua Admin can thiệp. Bác sĩ huỷ khi nghỉ đột xuất. Staff không được huỷ lịch. | DL-07, CF-40 |
-| SEC-10 | BR-AUTH-10 | Admin chỉ được can thiệp trạng thái (demo thanh toán, duyệt thay bác sĩ) khi bật chế độ demo hoặc có lý do nghiệp vụ bắt buộc. | DL-03, CF-34 |
+| SEC-10 | BR-AUTH-10 | Admin chỉ được can thiệp trạng thái (demo thanh toán, duyệt thay bác sĩ) khi bật chế độ demo; thao tác thủ công phải ghi lý do. | DL-03, CF-34 |
 | SEC-11 | BR-AUTH-11 | Token mã QR check-in (`qr_token`) phát hành dưới dạng JWT HMAC-SHA256, độ dài 512 ký tự, không thể đoán trước và chỉ dùng trong ngày khám. | DL-26 |
 | SEC-12 | BR-AUTH-12 | Tính toàn vẹn của giao dịch thanh toán: `transaction_code` unique, xử lý callback idempotent, ngăn chặn ghi nhận trùng. | DL-13, CF-19 |
 | SEC-13 | BR-AUTH-13 | Bảng nhật ký kiểm toán `audit_logs` chỉ hỗ trợ thao tác INSERT (Append-only); cấm UPDATE/DELETE trên DB. | DL-14 |
@@ -112,7 +112,7 @@ Ký hiệu:
 | 7 | Tra cứu danh mục chuyên khoa | X | X | X | X | X, T, S, Xo | Công khai |
 | 8 | Quản lý chuyên khoa (Thêm/Sửa/Xóa) | - | - | - | - | X, T, S, Xo | Admin quản lý |
 | 9 | Tra cứu cơ sở khám (hospitals) | X | X | X | X | X, T, S, Xo | Công khai |
-| 10 | Cập nhật thông tin cơ sở khám | - | - | - | - | X, T, S, Xo | Chỉ Admin |
+| 10 | Cập nhật thông tin cơ sở khám | - | - | - | - | X, T, S | Audit chỉ xem/thêm; không sửa/xóa |
 | 11 | Danh mục dịch vụ khám (exam_types) | X | X | X | X | X, T, S, Xo | Công khai |
 | **III** | **BÁC SĨ & LỊCH LÀM VIỆC (SLOTS)** | | | | | | |
 | 13 | Tra cứu hồ sơ bác sĩ | X | X | X | X | X, T, S, Xo | Công khai |
@@ -145,16 +145,16 @@ Ký hiệu:
 
 ## 5. Sửa đổi và giải quyết xung đột (CF-40, CF-50, CF-52)
 
-### 5.1. SEC-02 (CF-52): Cơ chế bảo vệ Brute-Force & Khóa tài khoản
+### 5.1. BR-AUTH-02 (CF-52): Cơ chế bảo vệ Brute-Force & Khóa tài khoản
 - **Xung đột cũ:** Chưa rõ thời gian khóa tài khoản và cách đếm số lần sai.
 - **Quyết định đã chốt:** Giới hạn 5 lần đăng nhập sai trong 60 giây sử dụng Laravel `RateLimiter`. Khi đạt ngưỡng:
   - Cập nhật `users.status = 'locked'`, `locked_until = now()->addMinutes(15)`, `failed_login_count = 5`.
   - Thu hồi toàn bộ Sanctum Personal Access Tokens hiện có của tài khoản.
-  - Phản hồi HTTP 423 / 403 kèm thông báo số phút còn lại: `"Tài khoản đang bị tạm khóa. Vui lòng thử lại sau X phút."`
+  - Chỉ khi cung cấp đúng mật khẩu trong thời gian khóa mới phản hồi HTTP 403 kèm số phút còn lại: `"Tài khoản đang bị tạm khóa. Vui lòng thử lại sau X phút."`
   - Tự động mở khóa (auto-unlock) khi người dùng thử lại sau khi mốc `locked_until` đã qua.
   - Thông báo lỗi khi nhập sai luôn là thông báo chung `"Thông tin đăng nhập không chính xác."` để chống dò quét email tồn tại.
 
-### 5.2. SEC-09 (CF-40): Chính sách Hủy lịch & Hoàn tiền theo mốc 24 giờ
+### 5.2. BR-AUTH-09 (CF-40): Chính sách Hủy lịch & Hoàn tiền theo mốc 24 giờ
 - **Xung đột cũ:** Quy định hủy lịch mâu thuẫn giữa các tài liệu miền; nhân viên quầy có quyền hủy hay không.
 - **Quyết định đã chốt:**
   - Bệnh nhân tự hủy trực tuyến: Chỉ cho phép khi còn từ 24 giờ trở lên so với giờ bắt đầu khám. Hệ thống tự động tạo yêu cầu hoàn 100% phí khám, 0% phí tiện ích (PAY_POLICY dòng 1).
@@ -162,9 +162,23 @@ Ký hiệu:
   - Bác sĩ hủy do nghỉ đột xuất: Bắt buộc nhập lý do, hệ thống khóa slot bị ảnh hưởng, tạo yêu cầu hoàn 100% cả phí khám và phí tiện ích (PAY_POLICY dòng 3).
   - Nhân viên cơ sở (`staff`): Tuyệt đối không có quyền hủy bất kỳ lịch khám nào.
 
-### 5.3. SEC-14 (CF-50): Che giấu thông tin định danh cá nhân (PII)
+### 5.3. BR-AUTH-14 (CF-50): Che giấu thông tin định danh cá nhân (PII)
 - **Xung đột cũ:** Việc lưu trữ snapshot và nhật ký kiểm toán có thể làm lộ dữ liệu cá nhân (CCCD, BHYT, SĐT).
 - **Quyết định đã chốt:**
   - `audit_logs`: Bắt buộc đi qua cơ chế làm sạch tự động `AuditLogger::sanitizeData()`, thay thế toàn bộ giá trị của các key `password`, `identity_card_number`, `cccd`, `qr_token`, `health_insurance_code` bằng chuỗi `***MASKED***`.
   - API Resources: Che số CCCD (chỉ hiện 3 số đầu và 3 số cuối), che số điện thoại (chỉ hiện 3 số đuôi), trừ khi chính chủ hồ sơ đang truy cập màn hình chỉnh sửa thông tin.
 
+
+## 6. Quy ước triển khai và bằng chứng nghiệm thu (02/12/2026)
+
+- Mã SEC chỉ xuất hiện trong bảng đối chiếu lịch sử ở mục 1; mã quy tắc hiện hành là BR-AUTH-nn.
+- RateLimiter dùng khóa theo email chuẩn hóa, cửa sổ 60 giây tính từ lần sai đầu tiên. Không cộng dồn failed_login_count từ cửa sổ trước. Sai mật khẩu, email không tồn tại hoặc tài khoản bị vô hiệu hóa đều trả cùng thông báo chung HTTP 401. Đúng mật khẩu khi đang locked trả 403 và remaining_minutes; không kéo dài khóa khi thử lại.
+- Khóa tạm tài khoản pending phải giữ bằng chứng trạng thái trước khóa trong AU-03; khi hết khóa trở về pending để vẫn bắt đổi mật khẩu. Không cấp quyền nghiệp vụ cho tài khoản chưa kích hoạt. Đây là xử lý bảo vệ tài khoản trong luồng đăng nhập, không thêm trạng thái hay cột DB.
+- Khi đổi mật khẩu lần đầu, mật khẩu mới tối thiểu 8 ký tự, có xác nhận và khác mật khẩu tạm. Chỉ bác sĩ pending được dùng endpoint này.
+- Theo schema vật lý, actor_type chỉ gồm user/system/gateway. Với doctor/staff/admin, actor_id trỏ users; sự kiện chuyển lịch có thêm actor_role trong changes. Các nhãn doctor/staff/admin ở bảng AUTH_AUDIT biểu diễn vai trò nghiệp vụ.
+- BookingStateMachine ghi Txx để truy vết và một AU tương ứng trong cùng transaction. Job/controller không tự ghi thêm AU cho cùng chuyển trạng thái. RefundService sở hữu AU-18; lỗi audit làm rollback thay đổi nghiệp vụ.
+- NO_SHOW_ELIGIBLE chỉ là dấu đủ điều kiện trong audit, không phải trạng thái thứ mười. Khóa slot rồi booking và kiểm tra dấu hiện có trước INSERT; Admin mới thực hiện T11.
+- Các thao tác check-in/completed/no_show thủ công và hủy hộ bắt buộc nhập lý do. Hủy chọn T04/T08/T10/T13 theo trạng thái hiện tại. Chỉ T08/T10 dưới 24 giờ áp dụng hoàn 50% phí khám; T13 hoàn đủ hai phí.
+- Duyệt/từ chối thay bác sĩ và ghi completed cho lịch bệnh viện chỉ được phép khi payment.demo_gateway.enabled bật, dùng cấu hình demo sẵn có.
+- Append-only có guard tại Eloquent cho sửa/xóa, kể cả thao tác hàng loạt và quiet save. Production cần tài khoản DB không có UPDATE/DELETE/DROP trên audit_logs; xem [bàn giao](S4_AUTH_HANDOFF.md). Không coi guard ứng dụng là thay thế quyền DB.
+- Bằng chứng kiểm thử và hướng dẫn vận hành: [S4_AUTH_HANDOFF](S4_AUTH_HANDOFF.md). Biên bản và 2 phỏng vấn: [CMN_MIN](CMN_MIN.md), đã được người giao việc xác nhận ngày 02/12/2026.

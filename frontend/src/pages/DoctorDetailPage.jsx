@@ -1,8 +1,10 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronRight, ChevronLeft, Sun, Sunset, MapPin, Check, ShieldCheck, ArrowRight } from 'lucide-react'
+import { ChevronRight, Sun, Sunset, ShieldCheck, ArrowRight } from 'lucide-react'
 import useApi, { money } from '@/api/useApi'
 import './booking-modern.css'
+
+const emptySlots = []
 
 export default function DoctorDetailPage() {
   const { id } = useParams()
@@ -17,7 +19,7 @@ export default function DoctorDetailPage() {
   }, [id])
 
   const doctor = data?.data
-  const slots = data?.slots || []
+  const slots = data?.slots || emptySlots
 
   // Group slots by work_date
   const groupedDates = useMemo(() => {

@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Enums\BookingStatus;
+use App\Exceptions\Booking\InvalidBookingTransitionException;
 use App\Models\Booking;
 use App\Models\Slot;
+use App\Services\AuditLogger;
 use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -18,15 +21,28 @@ class HospitalBookingController extends Controller
 {
     public function hospitals(): JsonResponse
     {
-        return response()->json(['data' => DB::table('hospitals')->whereNull('deleted_at')
-            ->orderBy('name')->get(['id', 'name', 'address', 'city'])]);
+        $exams = DB::table('exam_types as e')->leftJoin('specialties as s', 's.id', '=', 'e.specialty_id')
+            ->whereNull('e.deleted_at')->orderBy('e.name')
+            ->get(['e.hospital_id', 'e.name', 'e.price', 's.name as specialty'])->groupBy('hospital_id');
+        $hospitals = DB::table('hospitals')->whereNull('deleted_at')->orderBy('name')
+            ->get(['id', 'name', 'address', 'city', 'description']);
+        foreach ($hospitals as $hospital) {
+            $hospital->exam_types = $exams->get($hospital->id, collect())->values();
+        }
+
+        return response()->json(['data' => $hospitals]);
     }
 
     public function options(Request $request, int $hospital): JsonResponse
     {
         $record = $this->hospital($hospital);
         $exams = DB::table('exam_types')->where('hospital_id', $hospital)->whereNull('deleted_at')->orderBy('name')->get();
-        $specialties = DB::table('specialties')->whereIn('id', DB::table('slots')->where('owner_type', 'hospital')->where('owner_id', $hospital)->select('specialty_id'))
+        $specialtyIds = $exams->pluck('specialty_id')->filter();
+        if ($exams->contains('specialty_id', null)) {
+            $specialtyIds = $specialtyIds->merge(DB::table('slots')->where('owner_type', 'hospital')
+                ->where('owner_id', $hospital)->where('work_date', '>=', today()->toDateString())->distinct()->pluck('specialty_id'));
+        }
+        $specialties = DB::table('specialties')->whereIn('id', $specialtyIds->unique())
             ->orderBy('name')->get(['id', 'code', 'name']);
         $profiles = DB::table('patient_profiles')->where('user_id', $request->user()->id)->whereNull('deleted_at')
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('patient_consents')->whereColumn('patient_profile_id', 'patient_profiles.id')
@@ -86,7 +102,11 @@ class HospitalBookingController extends Controller
                 throw ValidationException::withMessages(['start_time' => 'Ca khám đã tồn tại cho chuyên khoa này.']);
             }
 
-            return Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            $slot = Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            app(AuditLogger::class)->log(AuditEvent::AU_19, 'slot', $slot->id, auth()->user(),
+                ['capacity' => $slot->capacity, 'status' => $slot->status]);
+
+            return $slot;
         });
 
         return response()->json(['data' => $slot], 201);
@@ -148,7 +168,7 @@ class HospitalBookingController extends Controller
                 'reason' => $reason,
                 'ip_address' => $request->ip(),
             ]);
-        } catch (\App\Exceptions\Booking\InvalidBookingTransitionException $e) {
+        } catch (InvalidBookingTransitionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 

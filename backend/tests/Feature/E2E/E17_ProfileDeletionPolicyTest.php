@@ -3,6 +3,7 @@
 namespace Tests\Feature\E2E;
 
 use App\Enums\BookingStatus;
+use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Doctor;
 use App\Models\PatientConsent;
@@ -83,6 +84,7 @@ class E17_ProfileDeletionPolicyTest extends TestCase
         $this->assertSoftDeleted('patient_profiles', [
             'id' => $historyProfile->id,
         ]);
+        $this->deleteJson("/api/patient-profiles/{$historyProfile->id}")->assertNotFound();
 
         // Kiểm tra khôi phục hồ sơ đã xóa mềm (restore)
         $restoreResp = $this->postJson("/api/patient-profiles/{$historyProfile->id}/restore");
@@ -111,5 +113,21 @@ class E17_ProfileDeletionPolicyTest extends TestCase
             'patient_profile_id' => $neverBookedProfile->id,
             'is_agreed' => true,
         ]);
+        $this->deleteJson("/api/patient-profiles/{$neverBookedProfile->id}")->assertNotFound();
+
+        $auditLogs = AuditLog::query()
+            ->where('action', 'AU-08')
+            ->where('entity_type', 'patient_profile')
+            ->orderBy('id')
+            ->get();
+        $this->assertCount(2, $auditLogs);
+
+        foreach ([[$historyProfile, 'archive'], [$neverBookedProfile, 'delete']] as $index => [$profile, $action]) {
+            $auditLog = $auditLogs[$index];
+            $this->assertEquals($user->id, $auditLog->actor_id);
+            $this->assertSame('user', $auditLog->actor_type);
+            $this->assertEquals($profile->id, $auditLog->entity_id);
+            $this->assertEquals(['profile_id' => $profile->id, 'action_type' => $action], $auditLog->changes);
+        }
     }
 }

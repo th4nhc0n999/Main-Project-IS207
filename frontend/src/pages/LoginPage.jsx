@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, HeartPulse, LockKeyhole, Mail, Stethoscope } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Stethoscope } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import consultation from '@/assets/consultation.jpg'
