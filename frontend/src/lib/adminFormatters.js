@@ -63,6 +63,7 @@ export const CANCEL_REASON_LABELS = {
   doctor_rejected: "Bác sĩ từ chối tiếp nhận",
   doctor_emergency: "Bác sĩ có lịch khẩn cấp",
   admin_override: "Quản trị viên can thiệp hủy",
+  ADMIN_OVERRIDE_CANCEL: "Quản trị viên hủy lịch",
   system_expired: "Hệ thống tự động hết hạn",
   unspecified: "Chưa ghi rõ lý do",
 }

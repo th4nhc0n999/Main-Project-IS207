@@ -61,13 +61,19 @@ export default function Navbar() {
       />
     </form>
     <div className="header-actions">
-      <Link className="browse-link" to="/doctors">Tìm nơi khám</Link>
+      <Link className="browse-link" to="/doctors" aria-current={location.pathname === '/doctors' ? 'page' : undefined}>Tìm nơi khám</Link>
       <BookingSwitch key={location.key} pathname={location.pathname}/>
-      <Link to="/my-bookings"><CalendarDays size={17}/> Lịch khám</Link>
-      {user && <Link to="/my-bookings?tab=profiles">Hồ sơ</Link>}
-      {user?.role === 'doctor' && <Link to="/doctor/appointments">Lịch tiếp khám</Link>}
-      {user?.role === 'admin' && <><Link to="/admin/bookings">Quản lý lịch</Link><Link to="/admin/refunds">Hoàn tiền</Link><Link to="/admin/catalog">Danh mục</Link><Link to="/admin/reports">Báo cáo</Link></>}
-      {['staff','admin'].includes(user?.role) && <Link to="/check-in">Tiếp nhận</Link>}
+      <Link to="/my-bookings" aria-current={location.pathname === '/my-bookings' && !location.search.includes('tab=profiles') ? 'page' : undefined}><CalendarDays size={17}/> Lịch khám</Link>
+      {user && <Link to="/my-bookings?tab=profiles" aria-current={location.pathname === '/my-bookings' && location.search.includes('tab=profiles') ? 'page' : undefined}>Hồ sơ</Link>}
+      {user?.role === 'doctor' && <Link to="/doctor/appointments" aria-current={location.pathname === '/doctor/appointments' ? 'page' : undefined}>Lịch tiếp khám</Link>}
+      {user?.role === 'admin' && <>
+        <Link to="/admin/bookings" aria-current={location.pathname === '/admin/bookings' ? 'page' : undefined}>Quản lý lịch</Link>
+        <Link to="/admin/refunds" aria-current={location.pathname === '/admin/refunds' ? 'page' : undefined}>Hoàn tiền</Link>
+        <Link to="/admin/catalog" aria-current={location.pathname === '/admin/catalog' ? 'page' : undefined}>Danh mục</Link>
+        <Link to="/admin/reports" aria-current={location.pathname === '/admin/reports' ? 'page' : undefined}>Báo cáo</Link>
+        <Link to="/admin/operations" aria-current={location.pathname === '/admin/operations' ? 'page' : undefined}>Điều hành</Link>
+      </>}
+      {['staff','admin'].includes(user?.role) && <Link to="/check-in" aria-current={location.pathname === '/check-in' ? 'page' : undefined}>Tiếp nhận</Link>}
       {user ? <button className="header-account" onClick={logout}>Đăng xuất</button> : <Link className="header-account" to="/login">Đăng nhập</Link>}
     </div>
   </nav></header>
