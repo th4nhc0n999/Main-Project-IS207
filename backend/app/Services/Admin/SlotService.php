@@ -3,10 +3,13 @@
 namespace App\Services\Admin;
 
 use App\Enums\AuditEvent;
+use App\Http\Requests\Admin\SlotRequest;
 use App\Models\Slot;
 use App\Services\AuditLogger;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 
 class SlotService
@@ -44,6 +47,7 @@ class SlotService
 
     public function create(array $data): Slot
     {
+        $data = $this->validated($data);
         $data['capacity'] = $data['capacity'] ?? 1;
         $data['booked_count'] = 0;
         $data['status'] = $data['status'] ?? 'available';
@@ -58,7 +62,7 @@ class SlotService
 
     public function createBatch(array $payload): Collection
     {
-        $slots = collect();
+        $slots = new Collection;
         $items = $payload['slots'] ?? $payload;
 
         DB::transaction(function () use ($items, &$slots) {
@@ -76,7 +80,10 @@ class SlotService
     {
         return DB::transaction(function () use ($id, $data) {
             $slot = Slot::query()->lockForUpdate()->findOrFail($id);
-            $slot->update($data);
+            if ($slot->booked_count > 0) {
+                throw new InvalidArgumentException('Không thể sửa slot đang giữ chỗ hoặc đã tiếp nhận.');
+            }
+            $slot->update($this->validated($data));
             $this->audit($slot, 'updated');
 
             return $slot;
@@ -85,11 +92,11 @@ class SlotService
 
     public function delete(int $id): void
     {
-        $slot = Slot::findOrFail($id);
-        if ($slot->booked_count > 0) {
-            throw new InvalidArgumentException('Không thể xóa khung giờ đã có người đặt.');
-        }
-        DB::transaction(function () use ($slot) {
+        DB::transaction(function () use ($id) {
+            $slot = Slot::query()->lockForUpdate()->findOrFail($id);
+            if ($slot->booked_count > 0) {
+                throw new InvalidArgumentException('Không thể xóa khung giờ đã có người đặt.');
+            }
             $this->audit($slot, 'deleted');
             $slot->delete();
         });
@@ -99,12 +106,32 @@ class SlotService
     {
         return DB::transaction(function () use ($id) {
             $slot = Slot::query()->lockForUpdate()->findOrFail($id);
-            $slot->status = $slot->status === 'blocked' ? 'available' : 'blocked';
+            $slot->status = $slot->status === 'blocked' ? ($slot->booked_count >= $slot->capacity ? 'full' : 'available') : 'blocked';
             $slot->save();
             $this->audit($slot, 'toggled');
 
             return $slot;
         });
+    }
+
+    private function validated(array $data): array
+    {
+        $rules = (new SlotRequest)->rules();
+        $data = Validator::make($data, $rules)->validate();
+        $table = $data['owner_type'] === 'doctor' ? 'doctors' : 'hospitals';
+        $owner = DB::table($table)->where('id', $data['owner_id'])->whereNull('deleted_at')->first();
+        if (! $owner) {
+            throw new InvalidArgumentException('Chủ slot không tồn tại.');
+        }
+        if ($table === 'doctors') {
+            $start = CarbonImmutable::parse($data['work_date'].' '.$data['start_time']);
+            $end = CarbonImmutable::parse($data['work_date'].' '.$data['end_time']);
+            if ((int) $data['specialty_id'] !== (int) $owner->specialty_id || (int) ($data['capacity'] ?? 1) !== 1 || $start->diffInMinutes($end, false) !== 30.0) {
+                throw new InvalidArgumentException('Slot bác sĩ phải đúng chuyên khoa, sức chứa 1 và dài 30 phút.');
+            }
+        }
+
+        return $data;
     }
 
     private function audit(Slot $slot, string $event): void

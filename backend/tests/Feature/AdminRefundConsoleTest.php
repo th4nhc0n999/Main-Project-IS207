@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PaymentStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Doctor;
@@ -11,21 +12,25 @@ use App\Models\Refund;
 use App\Models\Slot;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AdminRefundConsoleTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected User $admin;
+
     protected User $patient;
 
     protected function setUp(): void
     {
         parent::setUp();
-        config(['database.default' => 'sqlite']);
-        config(['database.connections.sqlite.database' => database_path('database.sqlite')]);
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());
 
-        $this->artisan('migrate:fresh --database=sqlite --force');
         $this->seed(DatabaseSeeder::class);
 
         $this->admin = User::where('role', 'admin')->first();
@@ -101,8 +106,8 @@ class AdminRefundConsoleTest extends TestCase
         ]);
         $resApprove->assertStatus(200)->assertJsonPath('data.status', 'approved');
 
-        // Kiểm tra Audit Log AU-16
-        $this->assertTrue(AuditLog::where('action', 'AU-16')->where('entity_id', $refund->id)->exists());
+        // Kiểm tra Audit Log AU-18
+        $this->assertTrue(AuditLog::where('action', 'AU-18')->where('entity_id', $refund->id)->exists());
 
         // 4. Giải ngân mô phỏng (succeeded)
         $resProcess = $this->postJson("/api/admin/refunds/{$refund->id}/process-simulation");
@@ -111,7 +116,7 @@ class AdminRefundConsoleTest extends TestCase
         // Kiểm tra Payment đã cập nhật refunded_amount = 200000 và status vẫn là paid (hoàn 1 phần)
         $payment->refresh();
         $this->assertEquals(200000, (int) $payment->refunded_amount);
-        $this->assertEquals('paid', $payment->status instanceof \App\Enums\PaymentStatus ? $payment->status->value : (string) $payment->status);
+        $this->assertEquals('paid', $payment->status instanceof PaymentStatus ? $payment->status->value : (string) $payment->status);
     }
 
     public function test_full_refund_updates_payment_status_to_refunded(): void
@@ -173,6 +178,6 @@ class AdminRefundConsoleTest extends TestCase
 
         $payment->refresh();
         $this->assertEquals(220000, (int) $payment->refunded_amount);
-        $this->assertEquals('refunded', $payment->status instanceof \App\Enums\PaymentStatus ? $payment->status->value : (string) $payment->status);
+        $this->assertEquals('refunded', $payment->status instanceof PaymentStatus ? $payment->status->value : (string) $payment->status);
     }
 }

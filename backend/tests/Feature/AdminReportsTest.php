@@ -8,24 +8,27 @@ use App\Models\PatientProfile;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Slot;
-use App\Models\Specialty;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AdminReportsTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected User $admin;
+
     protected User $patient;
 
     protected function setUp(): void
     {
         parent::setUp();
-        config(['database.default' => 'sqlite']);
-        config(['database.connections.sqlite.database' => database_path('database.sqlite')]);
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());
 
-        $this->artisan('migrate:fresh --database=sqlite --force');
         $this->seed(DatabaseSeeder::class);
 
         $this->admin = User::where('role', 'admin')->first();
@@ -138,4 +141,3 @@ class AdminReportsTest extends TestCase
         $this->assertNotEmpty($resTop->json('data.top_specialties'));
     }
 }
-

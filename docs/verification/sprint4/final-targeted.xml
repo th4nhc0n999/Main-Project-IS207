@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="D:\main_project\backend\phpunit.xml" tests="5" assertions="40" errors="0" failures="0" skipped="0" time="130.334710">
+    <testsuite name="Feature" tests="5" assertions="40" errors="0" failures="0" skipped="0" time="130.334710">
+      <testsuite name="Tests\Feature\AdminMasterCatalogTest" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" tests="4" assertions="25" errors="0" failures="0" skipped="0" time="99.921991">
+        <testcase name="test_non_admin_cannot_access_catalog_apis" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="38" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="3" time="26.340770"/>
+        <testcase name="test_admin_can_crud_specialty" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="46" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="11" time="26.184368"/>
+        <testcase name="test_admin_cannot_delete_doctor_with_active_bookings" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="80" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="5" time="22.574728"/>
+        <testcase name="test_admin_can_soft_delete_hospital_and_exam_type" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="118" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="6" time="24.822125"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\AdminReportsTest" file="D:\main_project\backend\tests\Feature\AdminReportsTest.php" tests="1" assertions="15" errors="0" failures="0" skipped="0" time="30.412718">
+        <testcase name="test_admin_can_get_all_four_reports" file="D:\main_project\backend\tests\Feature\AdminReportsTest.php" line="38" class="Tests\Feature\AdminReportsTest" classname="Tests.Feature.AdminReportsTest" assertions="15" time="30.412718"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

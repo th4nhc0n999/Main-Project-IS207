@@ -69,15 +69,19 @@ export default function AdminBookingsPage() {
 
   async function handleUpdateStatus(bookingId, newStatus) {
     if (busy) return
-    const reason = newStatus === "cancelled" ? window.prompt("Lý do hủy lịch")?.trim() : null
-    if (newStatus === "cancelled" && !reason) return
+    const reason = window.prompt("Lý do thực hiện thao tác")?.trim()
+    if (!reason) return
     setBusy(true)
     setActionError("")
     try {
-      if (newStatus === "confirmed") {
-        await client.post(`/admin/demo/bookings/${bookingId}/override-decision`, { decision: "approve" })
+      if (newStatus === "store_pay") {
+        await client.post(`/admin/bookings/${bookingId}/confirm-store-pay`, { reason })
+      } else if (newStatus === "confirmed") {
+        await client.post(`/admin/demo/bookings/${bookingId}/override-decision`, { decision: "approve", reason })
       } else if (newStatus === "completed") {
-        await client.post(`/admin/bookings/${bookingId}/complete`)
+        await client.post(`/admin/bookings/${bookingId}/complete`, { reason })
+      } else if (newStatus === "checked_in" || newStatus === "no_show") {
+        await client.post(`/admin/bookings/${bookingId}/${newStatus === "checked_in" ? "check-in" : "no-show"}`, { reason })
       } else {
         await client.post(`/admin/bookings/${bookingId}/cancel`, { reason })
       }
@@ -106,7 +110,7 @@ export default function AdminBookingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-16">
+    <div className="min-h-screen bg-background pb-16"><Link className="block p-4 underline" to="/admin/operations">Hoàn tiền, ghi vắng, tài khoản và báo cáo</Link>
       {(error || actionError) && <p role="alert" className="mx-auto max-w-7xl p-4 text-red-700">{error || actionError}</p>}
       {!data && !error && <p role="status" className="mx-auto max-w-7xl p-4">Đang tải lịch hẹn…</p>}
       {/* Admin Top Header */}
@@ -298,6 +302,8 @@ export default function AdminBookingsPage() {
                             </Button>
                           )}
 
+                          {b.status === "pending_payment" && b.payment?.method === "store_pay" && <Button disabled={busy} onClick={() => handleUpdateStatus(b.id, "store_pay")}>Xác nhận đã thu phí</Button>}
+                          {b.status === "confirmed" && <Button disabled={busy} onClick={() => handleUpdateStatus(b.id, "checked_in")}>Ghi nhận tiếp nhận</Button>}
                           {/* Complete visit */}
                           {b.status === "checked_in" && (
                             <Button

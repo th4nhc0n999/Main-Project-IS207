@@ -28,7 +28,7 @@
 
 #### 2.1.1. Kiến trúc phân tầng (Multi-tier Architecture)
 Hệ thống MedSi được xây dựng theo mô hình phân tách độc lập giữa Client và Server (Decoupled Client-Server Architecture):
-- **Tầng Client (Frontend):** Ứng dụng Single Page Application (SPA) xây dựng trên nền tảng React 18, Vite và Tailwind CSS, giao tiếp với máy chủ thông qua RESTful API chuẩn JSON.
+- **Tầng Client (Frontend):** Ứng dụng Single Page Application (SPA) xây dựng trên nền tảng React 19, Vite và Tailwind CSS, giao tiếp với máy chủ thông qua RESTful API chuẩn JSON.
 - **Tầng Ứng dụng (Application Server):** Khung dịch vụ Laravel 12 (PHP 8.2+) xử lý toàn bộ logic nghiệp vụ, tính toán biểu phí, kiểm soát chuyển trạng thái, điều phối tác vụ lập lịch (Scheduler) và phân quyền bảo mật.
 - **Tầng Cơ sở Dữ liệu (Data Storage):** Hệ quản trị cơ sở dữ liệu MySQL 8.0 (InnoDB Engine) đảm bảo tính toàn vẹn giao dịch (ACID), thực thi các ràng buộc CHECK, khóa ngoại RESTRICT và chỉ mục tối ưu hóa hiệu năng truy vấn.
 
@@ -73,7 +73,7 @@ Hệ thống thực thi an toàn bảo mật ở cấp độ backend thông qua 
 
 #### 2.2.3. Quy trình Đăng nhập Lần đầu của Bác sĩ (BR-AUTH-04)
 - Khi quản trị viên tạo tài khoản cho bác sĩ mới, hệ thống khởi tạo tài khoản ở trạng thái `pending`.
-- Khi bác sĩ đăng nhập lần đầu tiên với mật khẩu tạm thời do quản trị viên cấp, middleware `EnsureUserActive` sẽ chặn toàn bộ các route nghiệp vụ và chỉ cho phép truy cập duy nhất vào endpoint `/api/auth/first-login-change-password`.
+- Khi bác sĩ đăng nhập lần đầu tiên với mật khẩu tạm thời do quản trị viên cấp, middleware `EnsureUserActive` sẽ chặn toàn bộ các route nghiệp vụ và cho phép `/api/auth/me`, `/api/auth/logout` và `/api/auth/first-login-change-password` để khôi phục phiên, đăng xuất hoặc đổi mật khẩu.
 - Sau khi bác sĩ cung cấp mật khẩu mới đạt chuẩn an toàn (tối thiểu 8 ký tự, có xác nhận khớp), hệ thống băm mật khẩu bằng BCRYPT, cập nhật trạng thái người dùng thành `active`, đồng thời ghi nhận sự kiện kiểm toán `AU-05`. Kể từ thời điểm này, bác sĩ mới có đầy đủ quyền hạn truy cập bảng làm việc chuyên môn.
 
 ---
@@ -83,7 +83,7 @@ Hệ thống thực thi an toàn bảo mật ở cấp độ backend thông qua 
 #### 2.4.1. Thiết kế Bảng Nhật ký Kiểm toán Bất biến (Immutable Audit Logs)
 - Nhật ký kiểm toán được lưu trữ tập trung tại bảng `audit_logs` với 20 nhóm sự kiện nghiệp vụ chuẩn hóa từ `AU-01` đến `AU-20`.
 - **Nguyên tắc bất biến (Append-Only):** Bảng `audit_logs` chỉ chấp nhận lệnh `INSERT`. Cấu hình tài khoản cơ sở dữ liệu ứng dụng không được cấp quyền `UPDATE` hay `DELETE` trên bảng này.
-- **Cơ chế che giấu dữ liệu nhạy cảm tự động (`AuditLogger::sanitizeData`):** Nhằm tuân thủ quy chuẩn bảo vệ dữ liệu cá nhân y tế, mọi thông tin trước khi ghi vào cột `changes` dạng JSON đều phải đi qua bộ lọc khử nhạy cảm. Toàn bộ các khóa định danh như `password`, `identity_card_number` (CCCD), `qr_token`, `health_insurance_code` (BHYT) đều được thay thế hoàn toàn bằng chuỗi ký tự đại diện `***MASKED***`.
+- **Cơ chế che giấu dữ liệu nhạy cảm tự động (`AuditLogger`):** Nhằm tuân thủ quy chuẩn bảo vệ dữ liệu cá nhân y tế, mọi thông tin trước khi ghi vào cột `changes` dạng JSON đều phải đi qua bộ lọc khử nhạy cảm. Toàn bộ các khóa định danh như `password`, `identity_card_number` (CCCD), `qr_token`, `health_insurance_code` (BHYT) đều bị loại hoặc che theo bộ lọc AuditLogger; CCCD, mật khẩu và QR token không được ghi nguyên văn.
 
 #### 2.4.2. Vòng đời Lịch khám & Máy trạng thái `BookingStateMachine`
 Toàn bộ lịch khám trong hệ thống MedSi vận hành theo một cỗ máy trạng thái hữu hạn gồm 9 trạng thái chuẩn:
@@ -113,3 +113,7 @@ Một Scheduler định kỳ chạy mỗi phút (`medsi:process-expiries`) đả
 ### Bằng chứng triển khai phần Công phụ trách (02/12/2026)
 
 Các mục 2.1, 2.2 và 2.4 đối chiếu với [BR-AUTH](BR-AUTH.md) và [bàn giao S4](S4_AUTH_HANDOFF.md). Job dùng khóa của BookingStateMachine cho T03/T07, RefundService tạo hoàn tiền trong cùng giao dịch; dấu no-show không tự chuyển lịch sang no_show. Lỗi ghi audit không được bỏ qua để tiếp tục commit nghiệp vụ. Không có cột trạng thái hay tham số nghiệp vụ mới so với baseline; chế độ demo dùng payment.demo_gateway.enabled hiện có.
+
+### Đối chiếu toàn nhóm ngày 03/12/2026
+
+Mục 2.3 tham chiếu [ERD, Glossary, Rule Register](CMN_FINAL.md); 2.5 tham chiếu [PRF_DD](PRF_DD.md); 2.6–2.7 tham chiếu [BKD](BKD_SPRINT4.md); 2.8 tham chiếu [BKH_DD](BKH_DD.md); 2.9 tham chiếu [PAY](PAY_SPRINT4.md); 2.10 tham chiếu [UI](UI_SPRINT4.md); 2.11 tham chiếu [ADM](ADM_SPRINT4.md). [Bảng nghiệm thu](SPRINT4_REVIEW.md) ghi riêng kết quả chạy hiện tại và công việc cần bằng chứng ngoài hệ thống. Đây là khung Chương 2 theo S4-15, không thay thế phê duyệt báo cáo của nhóm.

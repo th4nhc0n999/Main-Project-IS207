@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Services\Admin\NoShowAdminService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class NoShowAdminController extends Controller
@@ -56,7 +58,7 @@ class NoShowAdminController extends Controller
                 ],
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
@@ -91,7 +93,7 @@ class NoShowAdminController extends Controller
                 'data' => $result,
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
