@@ -86,8 +86,12 @@ class PatientProfileService
                 'user_agent' => $userAgent,
             ]);
 
-            $this->auditLogger->log(AuditEvent::AU_06, 'patient_profile', $profile->id, $user,
-                ['profile_id' => $profile->id, 'full_name' => $profile->full_name, 'dob' => $data['dob'], 'gender' => $profile->gender]);
+            $this->auditLogger->log(AuditEvent::AU_06, 'patient_profile', $profile->id, $user, [
+                'profile_id' => $profile->id,
+                'relationship' => $profile->relationship,
+                'is_default' => (bool) $profile->is_default,
+                'has_guardian' => $profile->guardian_name !== null,
+            ]);
             $this->auditLogger->log(AuditEvent::AU_09, 'patient_consent', $consent->id, $user,
                 ['profile_id' => $profile->id, 'policy_version' => $consent->policy_version, 'is_agreed' => true], null, $ip);
 
@@ -109,7 +113,10 @@ class PatientProfileService
             }
 
             $profile->update($data);
-            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user, $data);
+            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user, [
+                'profile_id' => $profile->id,
+                'updated_fields' => array_keys($data),
+            ]);
 
             return $profile->fresh();
         });
