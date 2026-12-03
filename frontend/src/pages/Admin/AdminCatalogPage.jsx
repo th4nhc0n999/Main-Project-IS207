@@ -400,14 +400,14 @@ function AdminCatalogContent() {
   return (
     <div className="min-h-screen bg-background pb-16">
       <AdminHeader
-        badge="Quản Trị Danh Mục • S4-30 & S4-31"
+        badge="Quản Trị Danh Mục"
         badgeIcon={Database}
-        title="Quản Lý Danh Mục Y Tế & Khung Giờ (Master Catalog)"
-        subtitle="Dữ liệu thực từ Backend: 14 chuyên khoa (CK03 Tim mạch), 18 bác sĩ, 6 bệnh viện mở, gói khám và slots 7 ngày tới."
+        title="Quản Lý Danh Mục Y Tế & Khung Giờ"
+        subtitle="Quản lý chuyên khoa, hồ sơ bác sĩ, cơ sở y tế, gói khám và lịch khung giờ phục vụ."
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* Feedback / BR-ADM-01 Alert */}
+        {/* Feedback / Error Alert */}
         {(feedback || loadError) && (
           <div
             role="alert"
@@ -1135,7 +1135,7 @@ function AdminCatalogContent() {
                 </div>
               </div>
               <div>
-                <Label className="text-xs">Mô tả tiếp đón (BR-ADM-11)</Label>
+                <Label className="text-xs">Mô tả tiếp đón</Label>
                 <textarea
                   rows={2}
                   value={hospitalModal.data.description}

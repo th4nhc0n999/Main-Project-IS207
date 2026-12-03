@@ -138,7 +138,7 @@ function RefundConsoleContent() {
       setFeedback({ type: "success", text: res?.message || `Đã giải ngân hoàn tiền #${refund.refund_ref}.` })
       setRevision((rev) => rev + 1)
     } catch (err) {
-      setFeedback({ type: "error", text: err?.message || "Không thể giải ngân mô phỏng." })
+      setFeedback({ type: "error", text: err?.message || "Không thể xử lý giải ngân hoàn tiền." })
     } finally {
       setBusyId(null)
     }
@@ -147,10 +147,10 @@ function RefundConsoleContent() {
   return (
     <div className="min-h-screen bg-background pb-16">
       <AdminHeader
-        badge="Quản Trị Tài Chính • S4-34 (E05 / E06 / E07)"
+        badge="Quản Trị Tài Chính"
         badgeIcon={RotateCcw}
-        title="Bảng Điều Khiển Duyệt Hoàn Tiền (Refund Console)"
-        subtitle="Tiếp nhận yêu cầu hoàn tiền tự động từ hệ thống, xét duyệt theo 14 dòng chính sách và giải ngân mô phỏng (AU-16)."
+        title="Quản Lý & Duyệt Hoàn Tiền"
+        subtitle="Tiếp nhận yêu cầu hoàn tiền từ hệ thống, xét duyệt theo chính sách và xác nhận giải ngân."
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -401,7 +401,7 @@ function RefundConsoleContent() {
                                 className="bg-sage-700 hover:bg-sage-800 text-white text-xs"
                               >
                                 <Banknote className="w-3.5 h-3.5 mr-1" />
-                                <span>Giải ngân mô phỏng</span>
+                                <span>Xác nhận đã hoàn tiền</span>
                               </Button>
                             )}
                             {!canApprove && !canReject && !canDisburse && (
@@ -435,7 +435,7 @@ function RefundConsoleContent() {
             <form onSubmit={submitDecision} className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-                  Lý do / Ghi chú kiểm toán (AU-16)
+                  Lý do / Ghi chú xử lý
                 </label>
                 <textarea
                   rows={3}

@@ -3,7 +3,7 @@ import { BarChart3, ClipboardList, Database, RotateCcw, SlidersHorizontal } from
 import { Button } from "@/components/ui/button"
 
 const NAV_ITEMS = [
-  { to: "/admin/bookings", label: "Lịch Hẹn & Demo", Icon: ClipboardList, accent: "text-amber-300" },
+  { to: "/admin/bookings", label: "Quản Lý Lịch Hẹn", Icon: ClipboardList, accent: "text-amber-300" },
   { to: "/admin/refunds", label: "Duyệt Hoàn Tiền", Icon: RotateCcw, accent: "text-rose-300" },
   { to: "/admin/catalog", label: "Danh Mục & Slots", Icon: Database, accent: "text-sky-300" },
   { to: "/admin/reports", label: "Báo Cáo", Icon: BarChart3, accent: "text-emerald-300" },

@@ -135,10 +135,10 @@ function AdminReportsContent() {
   return (
     <div className="min-h-screen bg-background pb-16">
       <AdminHeader
-        badge="Dữ liệu thực từ API • S4-37 (DL-25 / CF-53)"
+        badge="Báo Cáo Vận Hành"
         badgeIcon={BarChart3}
         title="Báo Cáo & Thống Kê Vận Hành"
-        subtitle="Tổng hợp trực tiếp từ Backend Admin Reports API: 9 trạng thái lịch, Doanh thu ròng, Tỷ lệ hủy và Xếp hạng nổi bật."
+        subtitle="Tổng hợp trực tiếp tình hình lịch khám, doanh thu ròng, tỷ lệ hủy và xếp hạng bác sĩ/chuyên khoa."
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -268,7 +268,7 @@ function AdminReportsContent() {
               {formatVnd(netRevenue.net_revenue)}
             </div>
             <span className="text-xs text-sage-200 mt-1 block">
-              Công thức DL-25: Tổng thu − Tổng hoàn
+              Công thức: Tổng thu − Tổng hoàn
             </span>
           </div>
 
@@ -294,7 +294,7 @@ function AdminReportsContent() {
                 <div>
                   <CardTitle className="text-lg">Báo cáo 1: Phân Bổ 9 Trạng Thái Lịch Hẹn</CardTitle>
                   <CardDescription>
-                    Thống kê toàn bộ 9 trạng thái chuẩn theo vòng đời State Machine (RPT-ADM-01)
+                    Thống kê toàn bộ 9 trạng thái chuẩn theo vòng đời lịch khám
                   </CardDescription>
                 </div>
                 <Badge variant="info">Tổng: {bookingStatus.total_bookings} lịch</Badge>
@@ -341,7 +341,7 @@ function AdminReportsContent() {
                 <div>
                   <CardTitle className="text-lg">Báo cáo 3: Lý Do Hủy Lịch</CardTitle>
                   <CardDescription>
-                    Phân tích nguyên nhân theo mã <code>cancel_reason_code</code> (RPT-ADM-03)
+                    Phân tích nguyên nhân theo mã lý do hủy
                   </CardDescription>
                 </div>
                 <Badge variant={cancellationRate.total_cancelled > 0 ? "danger" : "secondary"}>
@@ -399,7 +399,7 @@ function AdminReportsContent() {
                 <Stethoscope className="w-5 h-5 text-sage-600" />
                 <div>
                   <CardTitle className="text-lg">Báo cáo 4A: Top Bác Sĩ Được Đặt Nhiều Nhất</CardTitle>
-                  <CardDescription>Xếp hạng theo tổng lượt đặt lịch phát sinh (RPT-ADM-04)</CardDescription>
+                  <CardDescription>Xếp hạng theo tổng lượt đặt lịch phát sinh</CardDescription>
                 </div>
               </div>
             </CardHeader>
@@ -445,7 +445,7 @@ function AdminReportsContent() {
                 <Award className="w-5 h-5 text-amber-600" />
                 <div>
                   <CardTitle className="text-lg">Báo cáo 4B: Top Chuyên Khoa Phổ Biến</CardTitle>
-                  <CardDescription>Xếp hạng chuyên khoa theo tổng lượt đặt qua ca khám (RPT-ADM-04)</CardDescription>
+                  <CardDescription>Xếp hạng chuyên khoa theo tổng lượt đặt qua ca khám</CardDescription>
                 </div>
               </div>
             </CardHeader>

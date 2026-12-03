@@ -194,45 +194,45 @@ function AdminBookingsContent() {
     }
   }
 
-  const handleDemoSimulatePayment = async (booking) => {
+  const handleConfirmPayment = async (booking) => {
     setBusyId(booking.id)
     setFeedback(null)
     try {
-      const res = await adminApi.demoSimulatePayment(booking.id, "Admin giả lập thanh toán demo")
+      const res = await adminApi.demoSimulatePayment(booking.id, "Admin xác nhận thanh toán trực tiếp")
       setFeedback({
         type: "success",
-        text: res?.message || `Đã giả lập thanh toán cho lịch #${booking.code} (AU-17).`,
+        text: res?.message || `Đã xác nhận thanh toán cho lịch #${booking.code}.`,
       })
       setRevision((r) => r + 1)
     } catch (err) {
-      setFeedback({ type: "error", text: err?.message || "Giả lập thanh toán thất bại." })
+      setFeedback({ type: "error", text: err?.message || "Xác nhận thanh toán thất bại." })
     } finally {
       setBusyId(null)
     }
   }
 
-  const handleDemoApprove = async (booking) => {
+  const handleApproveBooking = async (booking) => {
     setBusyId(booking.id)
     setFeedback(null)
     try {
       const res = await adminApi.demoOverrideDecision(
         booking.id,
         "approve",
-        "Admin duyệt lịch thay bác sĩ trong chế độ Demo (AU-17)"
+        "Admin duyệt lịch khám"
       )
       setFeedback({
         type: "success",
-        text: res?.message || `Đã duyệt lịch #${booking.code} sang confirmed (AU-17).`,
+        text: res?.message || `Đã duyệt lịch #${booking.code} sang confirmed.`,
       })
       setRevision((r) => r + 1)
     } catch (err) {
-      setFeedback({ type: "error", text: err?.message || "Không thể duyệt thay bác sĩ." })
+      setFeedback({ type: "error", text: err?.message || "Không thể duyệt lịch khám." })
     } finally {
       setBusyId(null)
     }
   }
 
-  const submitDemoReject = async (e) => {
+  const submitRejectBooking = async (e) => {
     e.preventDefault()
     if (!rejectModal) return
     setBusyId(rejectModal.id)
@@ -241,17 +241,17 @@ function AdminBookingsContent() {
       const res = await adminApi.demoOverrideDecision(
         rejectModal.id,
         "reject",
-        rejectReason.trim() || "Admin từ chối thay bác sĩ (Demo AU-17)"
+        rejectReason.trim() || "Admin từ chối lịch khám"
       )
       setFeedback({
         type: "success",
-        text: res?.message || `Đã từ chối lịch #${rejectModal.code} (AU-17).`,
+        text: res?.message || `Đã từ chối lịch #${rejectModal.code}.`,
       })
       setRejectModal(null)
       setRejectReason("")
       setRevision((r) => r + 1)
     } catch (err) {
-      setFeedback({ type: "error", text: err?.message || "Không thể từ chối thay bác sĩ." })
+      setFeedback({ type: "error", text: err?.message || "Không thể từ chối lịch khám." })
     } finally {
       setBusyId(null)
     }
@@ -314,10 +314,10 @@ function AdminBookingsContent() {
   return (
     <div className="min-h-screen bg-background pb-16">
       <AdminHeader
-        badge="Quản Trị Lịch Hẹn • S4-33 & S4-36 (E12)"
+        badge="Quản Trị Lịch Hẹn"
         badgeIcon={ClipboardList}
-        title="Quản Lý Lịch Hẹn, Demo Sandbox & No-Show"
-        subtitle="Theo dõi lịch khám thực tế 9 trạng thái từ DB, giả lập thanh toán / duyệt thay bác sĩ (AU-17) và xử lý vắng mặt E12."
+        title="Quản Lý Lịch Hẹn & Xử Lý Vắng Mặt"
+        subtitle="Theo dõi toàn bộ 9 trạng thái lịch khám, điều phối duyệt/thanh toán và xử lý trường hợp vắng mặt."
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -344,7 +344,7 @@ function AdminBookingsContent() {
             <div className="text-2xl font-bold text-purple-600 mt-1">{metrics.completed}</div>
           </div>
           <div className="bg-white p-4 rounded-2xl border border-rose-200 bg-rose-50/30 shadow-sm">
-            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider block">Đủ ĐK / Vắng (E12)</span>
+            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider block">Đủ ĐK / Vắng Mặt</span>
             <div className="text-2xl font-bold text-rose-600 mt-1">
               {eligibleNoShows.length} / {metrics.noShow}
             </div>
@@ -397,7 +397,7 @@ function AdminBookingsContent() {
               }`}
             >
               <PlayCircle className="w-4 h-4 text-amber-400" />
-              <span>Tất Cả Lịch Hẹn & Demo Sandbox ({bookings.length})</span>
+              <span>Tất Cả Lịch Hẹn ({bookings.length})</span>
             </button>
             <button
               type="button"
@@ -409,7 +409,7 @@ function AdminBookingsContent() {
               }`}
             >
               <UserX className="w-4 h-4 text-rose-400" />
-              <span>Không Đến Khám & Khiếu Nại E12 ({eligibleNoShows.length} chờ xác nhận)</span>
+              <span>Không Đến Khám & Khiếu Nại ({eligibleNoShows.length} chờ xác nhận)</span>
             </button>
           </div>
 
@@ -425,7 +425,7 @@ function AdminBookingsContent() {
           </Button>
         </div>
 
-        {/* TAB 1: ALL BOOKINGS & DEMO SANDBOX */}
+        {/* TAB 1: ALL BOOKINGS */}
         {activeTab === "all" && (
           <div className="space-y-4">
             <Card className="border-slate-200 shadow-sm">
@@ -464,7 +464,7 @@ function AdminBookingsContent() {
                       <th className="py-3.5 px-4">Nơi Khám & Khung Giờ</th>
                       <th className="py-3.5 px-4">Thanh Toán</th>
                       <th className="py-3.5 px-4">Trạng Thái</th>
-                      <th className="py-3.5 px-4 text-right">Demo & Thao Tác</th>
+                      <th className="py-3.5 px-4 text-right">Thao Tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -540,11 +540,11 @@ function AdminBookingsContent() {
                                     type="button"
                                     size="sm"
                                     disabled={isBusy}
-                                    onClick={() => handleDemoSimulatePayment(b)}
+                                    onClick={() => handleConfirmPayment(b)}
                                     className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
                                   >
                                     <CreditCard className="w-3.5 h-3.5 mr-1" />
-                                    <span>Demo Thanh toán</span>
+                                    <span>Xác nhận thanh toán</span>
                                   </Button>
                                 )}
                                 {b.status === "confirmed" && (
@@ -590,11 +590,11 @@ function AdminBookingsContent() {
                                       type="button"
                                       size="sm"
                                       disabled={isBusy}
-                                      onClick={() => handleDemoApprove(b)}
+                                      onClick={() => handleApproveBooking(b)}
                                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
                                     >
                                       <UserCheck className="w-3.5 h-3.5 mr-1" />
-                                      <span>Demo Duyệt</span>
+                                      <span>Duyệt lịch</span>
                                     </Button>
                                     <Button
                                       type="button"
@@ -605,7 +605,7 @@ function AdminBookingsContent() {
                                       className="border-rose-300 text-rose-700 hover:bg-rose-50 text-xs"
                                     >
                                       <XCircle className="w-3.5 h-3.5 mr-1" />
-                                      <span>Demo Từ chối</span>
+                                      <span>Từ chối</span>
                                     </Button>
                                   </>
                                 )}
@@ -618,7 +618,7 @@ function AdminBookingsContent() {
                                     onClick={() => openComplaintModal(b)}
                                     className="border-amber-300 text-amber-800 hover:bg-amber-50 text-xs"
                                   >
-                                    <span>Khiếu nại E12</span>
+                                    <span>Xử lý khiếu nại</span>
                                   </Button>
                                 )}
                                 <Button
@@ -644,7 +644,7 @@ function AdminBookingsContent() {
           </div>
         )}
 
-        {/* TAB 2: NO-SHOW CONSOLE (S4-36 / E12) */}
+        {/* TAB 2: NO-SHOW CONSOLE */}
         {activeTab === "noshow" && (
           <div className="space-y-6">
             {/* Section A: Eligible for No-show */}
@@ -652,7 +652,7 @@ function AdminBookingsContent() {
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <CardTitle className="text-lg">1. Lịch Hẹn Đủ Điều Kiện Ghi Vắng (T11)</CardTitle>
+                    <CardTitle className="text-lg">1. Lịch Hẹn Đủ Điều Kiện Ghi Vắng</CardTitle>
                     <CardDescription>
                       Lịch bác sĩ đã qua giờ bắt đầu &gt;15 phút hoặc lịch bệnh viện đã qua giờ kết thúc &gt;120 phút nhưng chưa quét QR check-in.
                     </CardDescription>
@@ -676,7 +676,7 @@ function AdminBookingsContent() {
                           <th className="py-3 px-4">Bệnh Nhân</th>
                           <th className="py-3 px-4">Cơ Sở / Bác Sĩ</th>
                           <th className="py-3 px-4">Khung Giờ Quá Hạn</th>
-                          <th className="py-3 px-4 text-right">Xác Nhận T11</th>
+                          <th className="py-3 px-4 text-right">Xác Nhận Ghi Vắng</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -717,12 +717,12 @@ function AdminBookingsContent() {
               </CardContent>
             </Card>
 
-            {/* Section B: Existing no_show bookings for E12 complaint */}
+            {/* Section B: Existing no_show bookings for complaint */}
             <Card className="border-slate-200 shadow-sm">
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <CardTitle className="text-lg">2. Tiếp Nhận & Xử Lý Khiếu Nại Vắng Mặt (E12 Bước 3)</CardTitle>
+                    <CardTitle className="text-lg">2. Tiếp Nhận & Xử Lý Khiếu Nại Vắng Mặt</CardTitle>
                     <CardDescription>
                       Chấp nhận khiếu nại sẽ tạo yêu cầu hoàn 100% phí khám ở trạng thái <code>approved</code> để giải ngân bên Console Hoàn tiền.
                     </CardDescription>
@@ -822,14 +822,14 @@ function AdminBookingsContent() {
         </div>
       )}
 
-      {/* Demo Reject Modal */}
+      {/* Reject Modal */}
       {rejectModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Demo Từ Chối Thay Bác Sĩ #{rejectModal.code}</h2>
-            <form onSubmit={submitDemoReject} className="space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Từ Chối Lịch Hẹn #{rejectModal.code}</h2>
+            <form onSubmit={submitRejectBooking} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lý do từ chối (AU-17)</label>
+                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Lý do từ chối</label>
                 <textarea
                   rows={3}
                   required
@@ -854,7 +854,7 @@ function AdminBookingsContent() {
       {noShowModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Xác Nhận Ghi Vắng (T11) #{noShowModal.code}</h2>
+            <h2 className="text-lg font-bold text-slate-900">Xác Nhận Ghi Vắng #{noShowModal.code}</h2>
             <p className="text-sm text-slate-600">
               Hệ thống sẽ chuyển lịch sang <code>no_show</code>, hủy phiếu khám sang <code>expired</code> và áp dụng hoàn <strong>0 ₫</strong>.
             </p>
@@ -880,7 +880,7 @@ function AdminBookingsContent() {
         </div>
       )}
 
-      {/* E12 Complaint Resolution Modal */}
+      {/* Complaint Resolution Modal */}
       {complaintModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
