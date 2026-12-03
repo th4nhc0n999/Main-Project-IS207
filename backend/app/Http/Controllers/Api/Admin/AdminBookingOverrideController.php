@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
-use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\Response;
 
 class AdminBookingOverrideController extends Controller
 {
@@ -23,8 +19,7 @@ class AdminBookingOverrideController extends Controller
     public function cancel(
         Request $request,
         int $id,
-        BookingStateMachine $stateMachine,
-        AuditLogger $auditLogger
+        BookingStateMachine $stateMachine
     ): JsonResponse {
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
@@ -33,13 +28,20 @@ class AdminBookingOverrideController extends Controller
 
         $admin = $request->user();
 
-        return DB::transaction(function () use ($id, $validated, $admin, $stateMachine, $auditLogger) {
+        return DB::transaction(function () use ($id, $validated, $admin, $stateMachine) {
+            $booking = Booking::query()->findOrFail($id);
+            DB::table('slots')->where('id', $booking->slot_id)->lockForUpdate()->first();
             $booking = Booking::query()->lockForUpdate()->findOrFail($id);
 
             // Execute transition via BookingStateMachine
             $updatedBooking = $stateMachine->apply(
                 $booking,
-                BookingEvent::T10,
+                match ($booking->status->value) {
+                    'pending_payment' => BookingEvent::T04,
+                    'pending_approval' => BookingEvent::T08,
+                    'checked_in' => BookingEvent::T13,
+                    default => BookingEvent::T10,
+                },
                 $admin,
                 [
                     'reason' => $validated['reason'],
@@ -55,22 +57,8 @@ class AdminBookingOverrideController extends Controller
                 ?? DB::table('refunds')->where('booking_id', $booking->id)->latest('id')->value('amount')
                 ?? 0);
 
-            $auditLogger->log(
-                AuditEvent::AU_11,
-                'booking',
-                $booking->id,
-                $admin,
-                [
-                    'event' => 'T10',
-                    'status' => 'cancelled',
-                    'reason' => $validated['reason'],
-                    'refund_amount' => $refundAmount,
-                ],
-                'Admin huỷ hộ lịch dưới 24 giờ'
-            );
-
             return response()->json([
-                'message' => 'Admin đã huỷ lịch thành công và tạo yêu cầu hoàn 50% phí khám.',
+                'message' => 'Admin đã huỷ lịch và áp dụng chính sách hoàn tiền tương ứng.',
                 'booking' => $updatedBooking,
                 'refund_amount' => $refundAmount,
             ]);
@@ -83,11 +71,10 @@ class AdminBookingOverrideController extends Controller
     public function manualCheckIn(
         Request $request,
         int $id,
-        BookingStateMachine $stateMachine,
-        AuditLogger $auditLogger
+        BookingStateMachine $stateMachine
     ): JsonResponse {
         $validated = $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         $admin = $request->user();
@@ -98,15 +85,6 @@ class AdminBookingOverrideController extends Controller
             BookingEvent::T09,
             $admin,
             ['reason' => $validated['reason'] ?? 'Admin ghi nhận check-in thủ công']
-        );
-
-        $auditLogger->log(
-            AuditEvent::AU_14,
-            'booking',
-            $booking->id,
-            $admin,
-            ['event' => 'T09', 'status' => 'checked_in'],
-            'Admin ghi nhận check-in thủ công'
         );
 
         return response()->json([
@@ -121,11 +99,10 @@ class AdminBookingOverrideController extends Controller
     public function manualComplete(
         Request $request,
         int $id,
-        BookingStateMachine $stateMachine,
-        AuditLogger $auditLogger
+        BookingStateMachine $stateMachine
     ): JsonResponse {
         $validated = $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         $admin = $request->user();
@@ -136,15 +113,6 @@ class AdminBookingOverrideController extends Controller
             BookingEvent::T12,
             $admin,
             ['reason' => $validated['reason'] ?? 'Admin ghi nhận hoàn thành khám thủ công']
-        );
-
-        $auditLogger->log(
-            AuditEvent::AU_15,
-            'booking',
-            $booking->id,
-            $admin,
-            ['event' => 'T12', 'status' => 'completed'],
-            'Admin ghi nhận hoàn thành khám thủ công'
         );
 
         return response()->json([
@@ -159,11 +127,10 @@ class AdminBookingOverrideController extends Controller
     public function manualNoShow(
         Request $request,
         int $id,
-        BookingStateMachine $stateMachine,
-        AuditLogger $auditLogger
+        BookingStateMachine $stateMachine
     ): JsonResponse {
         $validated = $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         $admin = $request->user();
@@ -176,19 +143,9 @@ class AdminBookingOverrideController extends Controller
             ['reason' => $validated['reason'] ?? 'Admin xác nhận bệnh nhân không đến khám (No-Show)']
         );
 
-        $auditLogger->log(
-            AuditEvent::AU_16,
-            'booking',
-            $booking->id,
-            $admin,
-            ['event' => 'T11', 'status' => 'no_show'],
-            'Admin xác nhận bệnh nhân vắng mặt (No-Show)'
-        );
-
         return response()->json([
             'message' => 'Xác nhận vắng mặt (No-Show) thành công.',
             'booking' => $updatedBooking,
         ]);
     }
 }
-

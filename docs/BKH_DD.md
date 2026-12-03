@@ -9,7 +9,7 @@ Chủ sở hữu: Tuấn Anh. Phạm vi: S4-50–55. Cập nhật: 05/11/2026.
 - [Baseline đang áp dụng](MedSi_Tai_lieu_thong_nhat_v0.1.md), [schema v1.1](medsi_schema_v1.sql), [yêu cầu E2E đã hợp nhất](SPR4-requirement.md).
 
 Các file gốc được cung cấp từ Downloads; không sửa hoặc ghi đè workbook.
-Baseline bản tải xuống còn ghi Kiosk và để vai trò nhân viên sang sau. Bản trong repo và
+Một số Resources/bản tổng hợp Sprint 3 còn mô tả Kiosk. Baseline trong repo và
 SPR4-requirement đã chốt `staff` gắn `hospital_id` hoặc Admin, không có tài khoản Kiosk.
 Implementation giữ quyết định đó. Quy tắc cũ “hết ca tự no-show/expired”, giới hạn theo
 tài khoản, hoặc khóa 30 ngày sau ba lần vắng không được dùng thay baseline.
@@ -23,7 +23,7 @@ tài khoản, hoặc khóa 30 ngày sau ba lần vắng không được dùng th
 | S4-52 | Ticket code, JWT HS256, queue scope/sequence, dặn dò | TicketService dùng chung cho T02H/T05; PNG QR; kiểm thử phát hành đồng thời |
 | S4-53 | Xác thực QR/ngày/trạng thái, check-in | API và màn hình staff/Admin; quét lại báo đã tiếp nhận, không thay đổi dữ liệu |
 | S4-54 | Ba tab lịch sử, tìm mã phiếu, xem QR, tải PNG hoặc PDF | Lịch sử theo user; chi tiết phiếu; tải toàn bộ phiếu PNG và in trình duyệt |
-| S4-55 | BKH_DD, rule sửa, ngoại lệ tham chiếu TKT, mẫu phiếu, nguồn so sánh, hai phỏng vấn | Tài liệu này và ảnh mẫu; hai phỏng vấn còn chờ thực hiện, không có bằng chứng phỏng vấn giả |
+| S4-55 | BKH_DD, rule sửa, ngoại lệ tham chiếu TKT, mẫu phiếu, nguồn so sánh, hai phỏng vấn | Tài liệu này và ảnh mẫu; hai nhật ký đã tìm thấy trong Resources.docx của bộ nguồn do người giao việc cung cấp |
 
 ## 3. Từ điển dữ liệu vật lý
 
@@ -58,7 +58,7 @@ bắt đầu lại ở 001 cho ngày khám mới. Hai cơ sở/chuyên khoa có 
 | BR-TKT-10/12 | Phiếu theo T11/T12/T13, không tự expired ngay khi hết ca. Lịch bệnh viện thật dừng ở checked_in. |
 | BR-TKT-11 | Chụp dặn dò chuyên khoa vào phiếu lúc phát hành để xem lại/in/tải. |
 
-HMAC là chữ ký, không mã hóa payload. QR chỉ chứa mã phiếu, issuer, audience, `iat`, `exp`,
+HMAC là chữ ký, không mã hóa payload. QR chứa mã phiếu (sub/tid), mã cơ sở fid, chuyên khoa spid, ngày date, issuer, audience, iat, exp;
 không chứa hồ sơ, số điện thoại hay CCCD. Token hết hiệu lực sau ngày khám; check-in vẫn
 kiểm tra ngày và trạng thái hiện tại trong DB. Secret lấy từ `MEDSI_QR_SECRET` (ít nhất
 32 byte) hoặc khóa dẫn xuất có ngữ cảnh riêng từ `APP_KEY`. Không ghi token vào audit/log.
@@ -202,16 +202,8 @@ hoặc suy diễn thuật toán hàng đợi, JWT, độ an toàn hay thời gia
 Liên kết là bằng chứng tham khảo, không phải ảnh chụp checkout hiện hành. Nếu chuẩn A8
 yêu cầu ảnh đối thủ có ngày, cần bổ sung ảnh được phép thu thập; chưa đánh dấu đã đạt.
 
-## 10. Hai buổi phỏng vấn — chuẩn bị, chưa thực hiện
+## 10. Hai buổi phỏng vấn — bằng chứng nguồn đã bổ sung
 
-Không liên hệ người khác hoặc tạo câu trả lời thay người tham gia.
+Ngày 03/12/2026, người giao việc cung cấp Resources.docx của Tuấn Anh. Mục I có hai nhật ký ngày 11/10/2026 và 12/10/2026, gồm quy trình thực tế, câu hỏi chung và phát hiện. Điều này thay tình trạng “chưa có bằng chứng” trong bản trước. Không coi đây là hai cuộc phỏng vấn mới của phiên làm việc.
 
-| Buổi | Đối tượng dự kiến | Chủ đề cần kiểm chứng | Bằng chứng còn thiếu |
-|---|---|---|---|
-| 1 | Người từng đặt khám bệnh viện | Chọn ca/hồ sơ, đọc phí, hiểu phiếu và số, tìm lại/tải PNG | Người tham gia đồng ý, ngày, ghi chép/câu trả lời và quyết định |
-| 2 | Nhân viên tiếp đón hoặc người đánh giá nghiệp vụ | Phạm vi cơ sở, quét lại/sai ngày, máy quét, xử lý phiếu đã hủy | Người tham gia đồng ý, ngày, ghi chép/câu trả lời và quyết định |
-
-Câu hỏi gợi ý: Bạn hiểu “ca khám” và “số thứ tự” thế nào? Thông tin nào trên phiếu cần
-thấy trước? Bạn sẽ tìm lại phiếu ra sao? Khi máy quét báo sai ngày/đã check-in, nhân viên
-cần thông tin gì để xử lý? Trường hợp nào cần nhờ Admin? Không thu CCCD, bệnh án hoặc
-thông tin sức khỏe thật. S4-55 còn phần bằng chứng con người này trước khi có thể đóng việc.
+Các ý tưởng Kiosk trong nguồn phỏng vấn chỉ là phản hồi ban đầu; quyết định Sprint 4 vẫn là staff đúng hospital_id hoặc Admin, không có tài khoản Kiosk. [Kiểm kê nguồn và phần còn thiếu của cả nhóm](SPRINT4_INTERVIEWS.md).

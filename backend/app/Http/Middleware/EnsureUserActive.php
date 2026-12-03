@@ -12,7 +12,7 @@ class EnsureUserActive
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -27,7 +27,7 @@ class EnsureUserActive
         // Status is pending: user must change password first
         if ($status === UserStatus::PENDING) {
             // Allow password change routes and logout
-            if (! $request->is('api/auth/first-login-change-password') && ! $request->is('api/auth/logout')) {
+            if (! $request->is('api/auth/first-login-change-password') && ! $request->is('api/auth/logout') && ! $request->is('api/auth/me')) {
                 return response()->json([
                     'message' => 'Tài khoản cần đổi mật khẩu trong lần đầu đăng nhập.',
                     'status' => 'pending',
@@ -38,22 +38,14 @@ class EnsureUserActive
             return $next($request);
         }
 
-        // Status is locked: check if lock duration expired
         if ($status === UserStatus::LOCKED) {
-            if ($user->locked_until && now()->lt($user->locked_until)) {
-                $remainingMinutes = (int) ceil(now()->diffInSeconds($user->locked_until) / 60);
-                return response()->json([
-                    'message' => "Tài khoản đang bị tạm khóa. Vui lòng thử lại sau {$remainingMinutes} phút.",
-                    'status' => 'locked',
-                    'remaining_minutes' => $remainingMinutes,
-                ], Response::HTTP_FORBIDDEN);
-            }
+            $minutes = $user->locked_until ? max(0, (int) ceil(now()->diffInSeconds($user->locked_until) / 60)) : 15;
 
-            // Lock has expired -> auto-unlock
-            $user->status = UserStatus::ACTIVE;
-            $user->locked_until = null;
-            $user->failed_login_count = 0;
-            $user->save();
+            return response()->json([
+                'message' => 'Vui lòng đăng nhập lại sau thời gian khóa.',
+                'status' => 'locked',
+                'remaining_minutes' => $minutes,
+            ], 403);
         }
 
         // Status is disabled
@@ -67,4 +59,3 @@ class EnsureUserActive
         return $next($request);
     }
 }
-

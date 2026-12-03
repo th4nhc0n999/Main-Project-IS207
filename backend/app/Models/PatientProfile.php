@@ -15,6 +15,8 @@ class PatientProfile extends Model
 
     protected $table = 'patient_profiles';
 
+    protected $hidden = ['identity_card_number', 'health_insurance_code', 'phone', 'guardian_phone'];
+
     protected $fillable = [
         'user_id',
         'full_name',

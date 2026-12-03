@@ -11,7 +11,6 @@ use App\Models\Slot;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class TicketService
 {
@@ -40,12 +39,13 @@ class TicketService
             // A locking read sees the latest committed sequence under MySQL RR.
             $last = Ticket::query()->where('queue_scope', $scope)->orderByDesc('queue_seq')->lockForUpdate()->first();
             $sequence = ($last?->queue_seq ?? 0) + 1;
-            $code = 'TKT-'.now()->format('Ymd').'-'.Str::upper(Str::random(6));
+            $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            $code = 'TKT-'.now()->format('Ymd').'-'.implode('', array_map(fn () => $alphabet[random_int(0, strlen($alphabet) - 1)], range(1, 6)));
 
             return Ticket::query()->create([
                 'booking_id' => $lockedBooking->id,
                 'ticket_code' => $code,
-                'qr_token' => $this->qr->sign($code, $slot->work_date->toDateString()),
+                'qr_token' => $this->qr->sign($code, $slot->work_date->toDateString(), ['fid' => $lockedBooking->hospital_id ?? DB::table('doctors')->where('id', $lockedBooking->doctor_id)->value('hospital_id'), 'spid' => $slot->specialty_id]),
                 'queue_scope' => $scope,
                 'queue_seq' => $sequence,
                 'queue_number' => $specialty->code.'-'.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT),

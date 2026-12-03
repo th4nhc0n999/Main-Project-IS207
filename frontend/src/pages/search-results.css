@@ -79,7 +79,7 @@
 }
 
 .type-pill-btn.active .type-pill-count {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(0, 0, 0, 0.15);
   color: #ffffff;
 }
 

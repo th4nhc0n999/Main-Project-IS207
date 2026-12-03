@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Admin\RefundAdminService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class RefundAdminController extends Controller
@@ -53,7 +54,7 @@ class RefundAdminController extends Controller
     {
         $request->validate([
             'decision' => ['required', 'string', 'in:approve,reject'],
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         try {
@@ -70,7 +71,7 @@ class RefundAdminController extends Controller
                 'data' => $refund,
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500;
 
             return response()->json([
                 'success' => false,
@@ -98,7 +99,7 @@ class RefundAdminController extends Controller
                 'data' => $refund,
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500;
 
             return response()->json([
                 'success' => false,
@@ -108,4 +109,3 @@ class RefundAdminController extends Controller
         }
     }
 }
-

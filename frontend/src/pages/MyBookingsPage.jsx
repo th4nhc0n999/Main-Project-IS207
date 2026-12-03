@@ -33,20 +33,6 @@ function getRoleLabel(role) {
   }
 }
 
-function isAgeUnder16(dobStr) {
-  if (!dobStr) return false
-  const parts = dobStr.split("T")[0].split("-").map(Number)
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return false
-  const [year, month, day] = parts
-  const today = new Date()
-  let age = today.getFullYear() - year
-  const mDiff = today.getMonth() + 1 - month
-  if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
-    age -= 1
-  }
-  return age < 16
-}
-
 export default function MyBookingsPage() {
   const { 
     user, 
@@ -155,16 +141,9 @@ export default function MyBookingsPage() {
     gender: "male",
     phone: "",
     relationship: "Bản thân",
-    identity_card_number: "",
-    health_insurance_code: "",
-    guardian_name: "",
-    guardian_phone: "",
-    guardian_relationship: "",
-    consent_agreed: false,
   })
   const [profileFormError, setProfileFormError] = useState("")
   const [profileActionMsg, setProfileActionMsg] = useState("")
-  const [profileErrorMsg, setProfileErrorMsg] = useState("")
 
   // Fetch patient profiles
   const loadProfiles = async () => {
@@ -192,12 +171,6 @@ export default function MyBookingsPage() {
       gender: "male",
       phone: user?.phone || "",
       relationship: "Bản thân",
-      identity_card_number: "",
-      health_insurance_code: "",
-      guardian_name: "",
-      guardian_phone: "",
-      guardian_relationship: "",
-      consent_agreed: false,
     })
     setProfileFormError("")
     setProfileModalOpen(true)
@@ -207,20 +180,15 @@ export default function MyBookingsPage() {
   const handleOpenEditProfile = async (item) => {
     let profile
     try { profile = (await fetchEditableProfile(item.id)).data }
-    catch(err) { setProfileErrorMsg(err.message); return }
+    catch(err) { setProfileActionMsg(err.message); return }
     setEditingProfile(profile)
     setProfileForm({
-      guardian_name: profile.guardian_name || "",
-      guardian_phone: profile.guardian_phone || "",
-      guardian_relationship: profile.guardian_relationship || "",
+      guardian_name: profile.guardian_name, guardian_phone: profile.guardian_phone, guardian_relationship: profile.guardian_relationship,
       full_name: profile.full_name || "",
       dob: profile.dob ? profile.dob.split("T")[0] : "1995-01-01",
       gender: profile.gender || "male",
       phone: profile.phone || "",
       relationship: profile.relationship || "Bản thân",
-      identity_card_number: profile.identity_card_number || "",
-      health_insurance_code: profile.health_insurance_code || "",
-      consent_agreed: true,
     })
     setProfileFormError("")
     setProfileModalOpen(true)
@@ -230,7 +198,6 @@ export default function MyBookingsPage() {
   const handleSaveProfile = async (e) => {
     e.preventDefault()
     setProfileFormError("")
-    setProfileErrorMsg("")
 
     if (!profileForm.full_name.trim()) {
       setProfileFormError("Họ và tên bệnh nhân không được để trống")
@@ -241,64 +208,35 @@ export default function MyBookingsPage() {
       return
     }
 
-    const payload = {
-      full_name: profileForm.full_name.trim(),
-      dob: profileForm.dob,
-      gender: profileForm.gender,
-      relationship: profileForm.relationship,
-      ...(profileForm.phone?.trim() ? { phone: profileForm.phone.trim() } : { phone: null }),
-      ...(profileForm.identity_card_number?.trim()
-        ? { identity_card_number: profileForm.identity_card_number.trim() }
-        : { identity_card_number: null }),
-      ...(profileForm.health_insurance_code?.trim()
-        ? { health_insurance_code: profileForm.health_insurance_code.trim() }
-        : { health_insurance_code: null }),
-    }
-
-    if (isAgeUnder16(profileForm.dob)) {
-      payload.guardian_name = profileForm.guardian_name?.trim() || null
-      payload.guardian_phone = profileForm.guardian_phone?.trim() || null
-      payload.guardian_relationship = profileForm.guardian_relationship?.trim() || null
-    }
-
-    if (!editingProfile) {
-      payload.consent_agreed = Boolean(profileForm.consent_agreed)
-    }
-
     try {
       if (editingProfile) {
         // Update
-        await apiUpdatePatientProfile(editingProfile.id, payload)
+        await apiUpdatePatientProfile(editingProfile.id, profileForm)
         setProfileActionMsg("Cập nhật hồ sơ bệnh nhân thành công!")
       } else {
         // Create
-        await createPatientProfile(payload)
+        await createPatientProfile(profileForm)
         setProfileActionMsg("Thêm hồ sơ bệnh nhân mới thành công!")
       }
       setProfileModalOpen(false)
       loadProfiles()
       setTimeout(() => setProfileActionMsg(""), 4000)
     } catch (err) {
-      const fieldErrors = err.errors ? Object.values(err.errors).flat().join(" ") : ""
-      setProfileFormError(fieldErrors || err.message || "Có lỗi xảy ra khi lưu hồ sơ")
+      setProfileFormError(err.message || "Có lỗi xảy ra khi lưu hồ sơ")
     }
   }
 
   // Delete profile
   const handleConfirmDeleteProfile = async () => {
     if (!deletingProfile) return
-    setProfileErrorMsg("")
-    setProfileActionMsg("")
     try {
-      const res = await apiDeletePatientProfile(deletingProfile.id)
-      setProfileActionMsg(res.message || `Đã xóa hồ sơ "${deletingProfile.full_name}" thành công!`)
+      await apiDeletePatientProfile(deletingProfile.id)
+      setProfileActionMsg(`Đã xóa hồ sơ "${deletingProfile.full_name}" thành công!`)
       setDeletingProfile(null)
       loadProfiles()
-      setTimeout(() => setProfileActionMsg(""), 5000)
+      setTimeout(() => setProfileActionMsg(""), 4000)
     } catch (err) {
-      const errorCode = err.raw?.response?.data?.error_code
-      const msg = errorCode ? `[${errorCode}] ${err.message}` : (err.message || "Không thể xóa hồ sơ bệnh nhân này")
-      setProfileErrorMsg(msg)
+      alert(err.message || "Không thể xóa hồ sơ bệnh nhân này")
       setDeletingProfile(null)
     }
   }
@@ -793,22 +731,6 @@ export default function MyBookingsPage() {
               </div>
             )}
 
-            {profileErrorMsg && (
-              <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{profileErrorMsg}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setProfileErrorMsg("")}
-                  className="text-rose-500 hover:text-rose-700 p-0.5"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">Danh Sách Hồ Sơ Người Đi Khám</h2>
@@ -895,25 +817,6 @@ export default function MyBookingsPage() {
                             <span className="text-slate-600">Số điện thoại:</span>
                             <span className="font-medium text-slate-800">{p.phone || "Chưa cập nhật"}</span>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-600">CCCD / Định danh:</span>
-                            <span className="font-medium text-slate-800">{p.identity_card_number || "Chưa cập nhật"}</span>
-                          </div>
-                          {p.health_insurance_code && (
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-600">Mã BHYT:</span>
-                              <span className="font-medium text-slate-800">{p.health_insurance_code}</span>
-                            </div>
-                          )}
-                          {p.guardian_name && (
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-600">Người giám hộ:</span>
-                              <span className="font-medium text-slate-800 text-right">
-                                {p.guardian_name}
-                                {p.guardian_phone ? ` (${p.guardian_phone})` : ""}
-                              </span>
-                            </div>
-                          )}
                         </div>
                       </div>
 
@@ -1141,81 +1044,10 @@ export default function MyBookingsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Số CCCD / Định danh</label>
-                  <input
-                    type="text"
-                    value={profileForm.identity_card_number}
-                    onChange={(e) => setProfileForm({ ...profileForm, identity_card_number: e.target.value })}
-                    placeholder="9–12 chữ số (vd: 079095000123)"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Mã BHYT</label>
-                  <input
-                    type="text"
-                    value={profileForm.health_insurance_code}
-                    onChange={(e) => setProfileForm({ ...profileForm, health_insurance_code: e.target.value })}
-                    placeholder="VD: DN4010123456789"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-              </div>
-
-              {isAgeUnder16(profileForm.dob) && (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2.5">
-                  <p className="font-bold text-amber-900 text-xs">
-                    Thông tin người giám hộ (Bắt buộc cho trẻ dưới 16 tuổi)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">Tên người giám hộ</label>
-                      <input
-                        type="text"
-                        value={profileForm.guardian_name}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_name: e.target.value })}
-                        placeholder="Nguyễn Văn Cha"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">SĐT giám hộ</label>
-                      <input
-                        type="tel"
-                        value={profileForm.guardian_phone}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_phone: e.target.value })}
-                        placeholder="0901234567"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">Quan hệ với trẻ</label>
-                      <input
-                        type="text"
-                        value={profileForm.guardian_relationship}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_relationship: e.target.value })}
-                        placeholder="Cha / Mẹ / Giám hộ"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!editingProfile && (
-                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(profileForm.consent_agreed)}
-                    onChange={(e) => setProfileForm({ ...profileForm, consent_agreed: e.target.checked })}
-                    className="mt-0.5 rounded accent-[#2d5a27]"
-                  />
-                  <span>Tôi đồng ý cho MedSi xử lý dữ liệu hồ sơ để đặt và quản lý lịch khám.</span>
-                </label>
-              )}
+              <details><summary>Người giám hộ cho trẻ dưới 16 tuổi</summary>
+                {[['guardian_name','Tên người giám hộ'],['guardian_phone','Điện thoại người giám hộ'],['guardian_relationship','Quan hệ với trẻ']].map(([key,label])=><label key={key}>{label}<input value={profileForm[key] || ''} onChange={e=>setProfileForm({...profileForm,[key]:e.target.value})}/></label>)}
+              </details>
+              {!editingProfile && <label><input type="checkbox" required checked={Boolean(profileForm.consent_agreed)} onChange={e=>setProfileForm({...profileForm,consent_agreed:e.target.checked})}/> Tôi đồng ý xử lý dữ liệu hồ sơ để đặt và quản lý lịch khám.</label>}
               <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
                 <Button
                   type="button"

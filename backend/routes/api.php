@@ -8,18 +8,29 @@ use App\Http\Controllers\Api\Admin\DoctorAdminController;
 use App\Http\Controllers\Api\Admin\ExamTypeAdminController;
 use App\Http\Controllers\Api\Admin\HospitalAdminController;
 use App\Http\Controllers\Api\Admin\NoShowAdminController;
+use App\Http\Controllers\Api\Admin\PaymentController;
 use App\Http\Controllers\Api\Admin\RefundAdminController;
 use App\Http\Controllers\Api\Admin\ReportAdminController;
 use App\Http\Controllers\Api\Admin\SlotController;
 use App\Http\Controllers\Api\Admin\SpecialtyController;
 use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Bkd\DoctorBookingController;
+use App\Http\Controllers\Api\Bkd\DoctorSelfController;
+use App\Http\Controllers\Api\Bkd\DoctorSlotController;
 use App\Http\Controllers\Api\PatientProfileController;
 use App\Http\Controllers\BookingHistoryController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\HospitalBookingController;
 use App\Http\Controllers\TicketController;
+use App\Http\Middleware\Bkd\ApiBoundary;
+use App\Http\Middleware\Bkd\Authenticate;
+use App\Http\Middleware\Bkd\RequireRole;
 use App\Http\Middleware\EnsureActiveBookingAccount;
+use App\Http\Middleware\PaymentApi;
 use App\Models\Booking;
+use App\Models\Ticket;
+use App\Services\StorePayService;
+use App\Services\TicketService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +80,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:patient')->prefix('patient')->group(function () {
         Route::get('/bookings/{booking}', function (Booking $booking) {
             Gate::authorize('view', $booking);
+
             return response()->json(['booking' => $booking]);
         });
     });
@@ -77,18 +89,24 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:doctor')->prefix('doctor')->group(function () {
         Route::get('/appointments', [DirectoryController::class, 'appointments']);
         Route::post('/appointments/{booking}/{action}', [DirectoryController::class, 'transition'])
-            ->whereNumber('booking')->whereIn('action', ['approve','complete']);
+            ->whereNumber('booking')->whereIn('action', ['approve', 'complete']);
         Route::get('/bookings/{booking}', function (Booking $booking) {
             Gate::authorize('view', $booking);
+
             return response()->json(['booking' => $booking]);
         });
     });
 
     // Staff routes (requires assigned hospital_id)
     Route::middleware(['role:staff', 'staff.hospital'])->prefix('staff')->group(function () {
-        Route::post('/bookings/{booking}/check-in', function (Booking $booking) {
+        Route::post('/bookings/{booking}/check-in', function (Request $request, Booking $booking, TicketService $tickets) {
             Gate::authorize('checkIn', $booking);
-            return response()->json(['message' => 'Check-in thành công.']);
+            $data = $request->validate(['qr_token' => ['required', 'string', 'max:512']]);
+            $ticket = Ticket::where('booking_id', $booking->id)->firstOrFail();
+            abort_unless(hash_equals($ticket->qr_token, $data['qr_token']), 403);
+            $ticket = $tickets->checkIn($data['qr_token'], $request->user(), $request->ip());
+
+            return response()->json(['message' => 'Check-in thành công.', 'data' => $ticket]);
         });
     });
 
@@ -156,46 +174,55 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 });
 
 // PAY — S4-60..64. Keep the existing routes above unchanged.
-Route::post('/payments/momo/ipn', [\App\Http\Controllers\Api\PaymentController::class, 'momoIpn'])
-    ->middleware(\App\Http\Middleware\PaymentApi::class);
-Route::post('/payments/gateway/callback', [\App\Http\Controllers\Api\PaymentController::class, 'callback'])
-    ->middleware(\App\Http\Middleware\PaymentApi::class);
-Route::middleware([\App\Http\Middleware\PaymentApi::class.':sanctum', 'active', 'role:patient,admin'])->group(function () {
-    Route::post('/payments/momo/transactions/{code}/query', [\App\Http\Controllers\Api\PaymentController::class, 'momoQuery']);
-    Route::post('/payments/start', [\App\Http\Controllers\Api\PaymentController::class, 'start']);
-    Route::get('/payments/bookings/{booking}', [\App\Http\Controllers\Api\PaymentController::class, 'show'])->whereNumber('booking');
-    Route::post('/payments/simulate', [\App\Http\Controllers\Api\PaymentController::class, 'simulate']);
-    Route::get('/payments/transactions/{code}', [\App\Http\Controllers\Api\PaymentController::class, 'transaction']);
-    Route::post('/payments/refunds/{refund}/transition', [App\Http\Controllers\Api\Admin\PaymentController::class, 'refund'])->whereNumber('refund')->middleware('role:admin');
+Route::post('/payments/momo/ipn', [App\Http\Controllers\Api\PaymentController::class, 'momoIpn'])
+    ->middleware(PaymentApi::class);
+Route::post('/payments/gateway/callback', [App\Http\Controllers\Api\PaymentController::class, 'callback'])
+    ->middleware(PaymentApi::class);
+Route::middleware([PaymentApi::class.':sanctum', 'active', 'role:patient,admin'])->group(function () {
+    Route::post('/payments/momo/transactions/{code}/query', [App\Http\Controllers\Api\PaymentController::class, 'momoQuery']);
+    Route::post('/payments/start', [App\Http\Controllers\Api\PaymentController::class, 'start']);
+    Route::get('/payments/bookings/{booking}', [App\Http\Controllers\Api\PaymentController::class, 'show'])->whereNumber('booking');
+    Route::post('/payments/simulate', [App\Http\Controllers\Api\PaymentController::class, 'simulate']);
+    Route::get('/payments/transactions/{code}', [App\Http\Controllers\Api\PaymentController::class, 'transaction']);
+    Route::post('/payments/refunds/{refund}/transition', [PaymentController::class, 'refund'])->whereNumber('refund')->middleware('role:admin');
 });
 
 // S4-32, S4-40..44: BKD routes. Keep other modules' routes intact above.
-Route::middleware(\App\Http\Middleware\Bkd\ApiBoundary::class)->group(function () {
-    Route::get('/doctors/{doctor}/slots', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'index'])
+Route::middleware(ApiBoundary::class)->group(function () {
+    Route::get('/doctors/{doctor}/slots', [DoctorSlotController::class, 'index'])
         ->whereNumber('doctor')->name('bkd.slots.index');
 
-    Route::middleware(\App\Http\Middleware\Bkd\Authenticate::class.':sanctum')->group(function () {
-        Route::middleware(\App\Http\Middleware\Bkd\RequireRole::class.':doctor')->group(function () {
-            Route::get('/doctor/me', [\App\Http\Controllers\Api\Bkd\DoctorSelfController::class, 'show']);
-            Route::get('/doctor/slots', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'own']);
-            Route::post('/doctor/slots', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'store'])->name('bkd.slots.store');
-            Route::put('/doctor/slots/{slot}', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'update'])->whereNumber('slot');
-            Route::get('/doctor/bookings', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'index'])->name('bkd.doctor.index');
-            Route::post('/doctor/bookings/{booking}/approve', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'approve'])
+    Route::middleware(Authenticate::class.':sanctum')->group(function () {
+        Route::middleware(RequireRole::class.':doctor')->group(function () {
+            Route::get('/doctor/me', [DoctorSelfController::class, 'show']);
+            Route::get('/doctor/slots', [DoctorSlotController::class, 'own']);
+            Route::post('/doctor/slots', [DoctorSlotController::class, 'store'])->name('bkd.slots.store');
+            Route::put('/doctor/slots/{slot}', [DoctorSlotController::class, 'update'])->whereNumber('slot');
+            Route::get('/doctor/bookings', [DoctorBookingController::class, 'index'])->name('bkd.doctor.index');
+            Route::post('/doctor/bookings/{booking}/approve', [DoctorBookingController::class, 'approve'])
                 ->whereNumber('booking')->name('bkd.doctor.approve');
-            Route::post('/doctor/bookings/{booking}/reject', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'reject'])->whereNumber('booking');
+            Route::post('/doctor/bookings/{booking}/reject', [DoctorBookingController::class, 'reject'])->whereNumber('booking');
         });
-        Route::middleware(\App\Http\Middleware\Bkd\RequireRole::class.':admin')->group(function () {
-            Route::put('/admin/doctor-slots/{slot}', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'update'])->whereNumber('slot');
-            Route::post('/admin/doctor-slots/{slot}/block', [\App\Http\Controllers\Api\Bkd\DoctorSlotController::class, 'block'])->whereNumber('slot');
+        Route::middleware(RequireRole::class.':admin')->group(function () {
+            Route::put('/admin/doctor-slots/{slot}', [DoctorSlotController::class, 'update'])->whereNumber('slot');
+            Route::post('/admin/doctor-slots/{slot}/block', [DoctorSlotController::class, 'block'])->whereNumber('slot');
         });
-        Route::middleware(\App\Http\Middleware\Bkd\RequireRole::class.':patient')->group(function () {
-            Route::post('/doctor-bookings', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'store']);
-            Route::get('/patient/doctor-bookings', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'index']);
+        Route::middleware(RequireRole::class.':patient')->group(function () {
+            Route::post('/doctor-bookings', [DoctorBookingController::class, 'store']);
+            Route::get('/patient/doctor-bookings', [DoctorBookingController::class, 'index']);
         });
-        Route::middleware(\App\Http\Middleware\Bkd\RequireRole::class.':patient,doctor')->group(function () {
-            Route::get('/doctor-bookings/{booking}', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'show'])->whereNumber('booking');
-            Route::post('/doctor-bookings/{booking}/cancel', [\App\Http\Controllers\Api\Bkd\DoctorBookingController::class, 'cancel'])->whereNumber('booking');
+        Route::middleware(RequireRole::class.':patient,doctor')->group(function () {
+            Route::get('/doctor-bookings/{booking}', [DoctorBookingController::class, 'show'])->whereNumber('booking');
+            Route::post('/doctor-bookings/{booking}/cancel', [DoctorBookingController::class, 'cancel'])->whereNumber('booking');
         });
     });
 });
+
+Route::middleware(['auth:sanctum', 'active', 'role:patient,admin'])->post('/payments/bookings/{booking}/store-pay',
+    function (Request $request, int $booking, StorePayService $service) {
+        return response()->json(['data' => $service->select($booking, $request->user())]);
+    })->whereNumber('booking');
+Route::middleware(['auth:sanctum', 'active', 'role:admin'])->post('/admin/bookings/{booking}/confirm-store-pay',
+    function (Request $request, int $booking, StorePayService $service) {
+        return response()->json(['data' => $service->confirm($booking, $request->user())]);
+    })->whereNumber('booking');

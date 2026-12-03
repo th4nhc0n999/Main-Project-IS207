@@ -5,7 +5,6 @@ import SpecialtyImage from '@/components/SpecialtyImage'
 import PatientOverview from '@/components/PatientOverview'
 import { useAuth } from '@/context/AuthContext'
 import useApi from '@/api/useApi'
-import { initialHospitals, initialSpecialties } from '@/lib/mockData'
 import photo from '@/assets/consultation.jpg'
 import './home.css'
 
@@ -16,7 +15,8 @@ export default function HomePage() {
   const [expanded, setExpanded] = useState(false)
   const {data,error} = useApi('/directory')
   const hasSpecialties = Boolean(data?.specialties?.length)
-  const specialties = hasSpecialties ? data.specialties : initialSpecialties
+  const specialties = data?.specialties || []
+  const hospitals = data?.data?.filter(item=>item.kind==='hospital') || []
   const doctors = data?.data?.filter(item=>item.kind==='doctor') || []
   const label = tabs.find(([key])=>key===type)[1].toLowerCase()
   return <div className="med-home"><div className="med-wrap">
@@ -33,12 +33,12 @@ export default function HomePage() {
     </section>
     <section><div className="med-heading"><h2>Bác sĩ khám bệnh</h2><Link to="/dat-kham/bac-si">Tất cả bác sĩ <ArrowRight size={16}/></Link></div>
     {error ? <p role="alert">Không tải được danh sách bác sĩ: {error}</p> : !data ? <p role="status">Đang tải bác sĩ…</p> : doctors.length === 0 ? <p role="status">Hiện chưa có bác sĩ trong danh mục.</p> :
-    <div className="med-doctors">{doctors.slice(0,3).map(d=><article key={d.id}><header>{d.avatar ? <img src={d.avatar} alt=""/> : <span className="med-avatar">{d.name.split(' ').slice(-2).map(n=>n[0]).join('')}</span>}<div><small>{d.specialty}</small><h3>{d.name}</h3></div></header><p><Building2 size={16}/>{d.hospital || d.city}</p>{d.rating != null && <p><Star size={15}/>{Number(d.rating).toFixed(1)}{d.reviews_count != null && ` (${d.reviews_count} đánh giá)`}</p>}<Link to={'/doctors/'+d.id}>Đặt lịch khám <ArrowRight size={16}/></Link></article>)}</div>}</section>
+    <div className="med-doctors">{doctors.slice(0,3).map(d=><article key={d.id}><header>{d.avatar ? <img src={d.avatar} alt=""/> : <span className="med-avatar">{d.name.split(' ').slice(-2).map(n=>n[0]).join('')}</span>}<div><small>{d.specialty}</small><h3>{d.name}</h3></div></header><p><Building2 size={16}/>{d.hospital || d.city}</p><p>{d.title}{d.years_experience != null && ' · '+d.years_experience+' năm kinh nghiệm'}</p>{d.rating != null && <p><Star size={15}/>{Number(d.rating).toFixed(1)}{d.reviews_count != null && ` (${d.reviews_count} đánh giá)`}</p>}<Link to={'/doctors/'+d.id}>Đặt lịch khám <ArrowRight size={16}/></Link></article>)}</div>}</section>
     <section><div className="med-heading"><h2>Khám tại bệnh viện</h2><Link to="/dat-kham/benh-vien">Tất cả bệnh viện <ArrowRight size={16}/></Link></div>
-      <div className="home-facilities">{initialHospitals.filter(h=>!/phòng khám/i.test(h.name)).slice(0,3).map(h=>
+      <div className="home-facilities">{hospitals.slice(0,3).map(h=>
         <Link key={h.id} to={'/dat-lich/benh-vien?id='+h.id}>
-          <img loading="lazy" src={'/media/directory/hospital-'+h.id+'.jpg'} alt=""/>
-          <div><small>{h.city} · {h.exam_types.length} dịch vụ mẫu</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
+          <div className="flex h-40 items-center justify-center bg-sage-100 text-sage-700"><Building2 size={52} aria-hidden="true"/></div>
+          <div><small>{h.city}</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
         </Link>)}</div>
     </section>
   </div></div>

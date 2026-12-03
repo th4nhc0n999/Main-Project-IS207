@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import client from '@/api/axiosClient'
+import { createPatientProfile, updatePatientProfile } from '@/api/profileApi'
 
 const PROVINCES = [
   'Thành phố Hồ Chí Minh',
@@ -109,19 +109,12 @@ function ProfileForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // Check if age is under 16 (matching Carbon->age < 16)
+  // Check if age is under 16
   const isUnder16 = (() => {
     if (!formData.dob) return false
-    const parts = formData.dob.split('T')[0].split('-').map(Number)
-    if (parts.length !== 3 || parts.some(Number.isNaN)) return false
-    const [year, month, day] = parts
-    const today = new Date()
-    let age = today.getFullYear() - year
-    const mDiff = today.getMonth() + 1 - month
-    if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
-      age -= 1
-    }
-    return age < 16
+    const sixteenthBirthday = new Date(`${formData.dob}T00:00:00`)
+    sixteenthBirthday.setFullYear(sixteenthBirthday.getFullYear() + 16)
+    return new Date() < sixteenthBirthday
   })()
 
   const districtList = formData.province && DISTRICTS_BY_PROVINCE[formData.province]
@@ -150,7 +143,6 @@ function ProfileForm({
       relationship: formData.relationship || 'Bản thân',
       identity_card_number: formData.identity_card_number?.trim() || undefined,
       health_insurance_code: formData.health_insurance_code?.trim() || undefined,
-      consent_agreed: isEdit ? true : Boolean(formData.consent_agreed),
     }
 
     if (isUnder16) {
@@ -161,20 +153,17 @@ function ProfileForm({
 
     try {
       if (isEdit) {
-        const res = await client.put(`/patient-profiles/${initialData.id}`, apiPayload)
-        const updatedRecord = { ...formData, ...(res.data || res) }
-        onUpdated ? onUpdated(updatedRecord) : onCreated?.(updatedRecord)
-        onClose()
+        const { data } = await updatePatientProfile(initialData.id, apiPayload)
+        const updatedRecord = { ...formData, ...data }
+        if (onUpdated) onUpdated(updatedRecord)
+        else onCreated?.(updatedRecord)
       } else {
-        const res = await client.post('/patient-profiles', apiPayload)
-        const newRecord = { ...formData, ...(res.data || res) }
-        onCreated(newRecord)
-        onClose()
+        const { data } = await createPatientProfile({ ...apiPayload, consent_agreed: formData.consent_agreed })
+        onCreated({ ...formData, ...data })
       }
+      onClose()
     } catch (err) {
-      const errObj = err.errors || err.raw?.response?.data?.errors
-      const fieldErrors = errObj ? Object.values(errObj).flat().join(' ') : ''
-      setError(fieldErrors || err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
+      setError(Object.values(err.errors || {}).flat().join(' ') || err.message || 'Có lỗi xảy ra khi lưu hồ sơ.')
     } finally {
       setBusy(false)
     }
@@ -478,6 +467,7 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">Họ tên giám hộ *</label>
                   <input
+                    required
                     name="guardian_name"
                     placeholder="Họ tên cha/mẹ/người nuôi dưỡng"
                     className="w-full rounded border border-slate-300 p-2 text-xs bg-white"
@@ -488,6 +478,7 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">SĐT giám hộ *</label>
                   <input
+                    required
                     type="tel"
                     name="guardian_phone"
                     placeholder="09xx xxx xxx"
@@ -499,6 +490,7 @@ function ProfileForm({
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">Quan hệ với trẻ *</label>
                   <input
+                    required
                     name="guardian_relationship"
                     placeholder="Cha / Mẹ / Giám hộ"
                     className="w-full rounded border border-slate-300 p-2 text-xs bg-white"
@@ -518,6 +510,7 @@ function ProfileForm({
                 name="consent_agreed"
                 checked={formData.consent_agreed}
                 onChange={handleChange}
+                required
                 className="mt-0.5 rounded text-sage-600 accent-[#2d5a27]"
               />
               <span>Tôi xác nhận thông tin trên là chính xác và đồng ý cho MedSi lưu trữ hồ sơ theo quy định.</span>
