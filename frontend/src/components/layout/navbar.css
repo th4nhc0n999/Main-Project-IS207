@@ -64,6 +64,7 @@
 .header-actions {margin-left:auto;flex-wrap:wrap;gap:8px;font-size:14px}
 .header-actions>a,.header-actions>button,.booking-switch button,.booking-links a {min-height:44px;padding:8px 12px;border-radius:8px;font-weight:600}
 .header-actions>a:hover,.booking-links a:hover {background:var(--med-tint)}
+.header-actions>a[aria-current="page"] {background:var(--med-tint);color:var(--med-sage)}
 .header-actions .header-account {border:1px solid var(--med-line);color:var(--med-sage)}
 .booking-switch {position:relative}
 .booking-switch button {color:white;background:var(--med-sage);gap:7px}

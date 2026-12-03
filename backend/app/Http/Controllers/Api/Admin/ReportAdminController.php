@@ -74,8 +74,12 @@ class ReportAdminController extends Controller
      */
     public function topBooked(Request $request): JsonResponse
     {
-        $limit = $request->query('limit') ? (int) $request->query('limit') : 5;
-        $data = $this->reportService->getTopBookedReport($limit, $request->query('from_date'), $request->query('to_date'));
+        $limit = max(1, min((int) $request->query('limit', 5), 50));
+        $data = $this->reportService->getTopBookedReport(
+            $limit,
+            $request->query('from_date'),
+            $request->query('to_date')
+        );
 
         return response()->json([
             'success' => true,

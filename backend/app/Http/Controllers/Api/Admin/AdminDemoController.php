@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Exceptions\Booking\InvalidBookingTransitionException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Services\Admin\AdminDemoService;
@@ -42,7 +43,9 @@ class AdminDemoController extends Controller
                 ],
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500);
+            $status = $e instanceof HttpExceptionInterface
+                ? $e->getStatusCode()
+                : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException || $e instanceof InvalidBookingTransitionException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
@@ -83,7 +86,9 @@ class AdminDemoController extends Controller
                 ],
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException ? 422 : 500);
+            $status = $e instanceof HttpExceptionInterface
+                ? $e->getStatusCode()
+                : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException || $e instanceof InvalidBookingTransitionException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
