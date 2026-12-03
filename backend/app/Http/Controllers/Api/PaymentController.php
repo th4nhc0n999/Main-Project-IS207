@@ -14,6 +14,7 @@ use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 class PaymentController extends Controller
@@ -22,7 +23,7 @@ class PaymentController extends Controller
     {
         $this->simulationOnly();
         $data = $request->validated();
-        $usesMomo = array_key_exists($data['method'], MomoSandboxService::METHODS);
+        $usesMomo = array_key_exists($data['method'], MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled');
         if ($usesMomo) {
             $momo->assertConfigured();
         }
@@ -31,8 +32,8 @@ class PaymentController extends Controller
         $description = 'MEDSI '.$transaction->booking_code;
         $payload['payment_description'] = $description;
         $payload['hold_expires_at'] = $transaction->hold_expires_at;
-        $payload['result_wait_until'] = \Carbon\CarbonImmutable::parse($transaction->hold_expires_at)
-                ->addMinutes((int) config('medsi.grace_minutes'))->toIso8601String();
+        $payload['result_wait_until'] = CarbonImmutable::parse($transaction->hold_expires_at)
+            ->addMinutes((int) config('medsi.grace_minutes'))->toIso8601String();
         if ($usesMomo) {
             $payload = array_merge($payload, $momo->checkout($transaction, $data['method'], $request->user()->email, $description,
                 (int) $data['booking_id'], $request->header('Origin')));
@@ -83,9 +84,6 @@ class PaymentController extends Controller
         $payment = DB::table('payments')->find($transaction->payment_id);
         $this->authorizeBooking($request, (int) $payment->booking_id);
 
-        abort_if(array_key_exists($payment->method ?? '', MomoSandboxService::METHODS),
-            403, 'Phương thức này cần kết quả từ MoMo, không dùng xác nhận giả lập.');
-
         return $this->result($request, $gateway->callback($payment->booking_id,
             $transaction->transaction_code, (int) $transaction->amount, $data['status']));
     }
@@ -110,8 +108,7 @@ class PaymentController extends Controller
 
         abort_if(str_starts_with($data['transaction_code'], 'MOMO-'), 403, 'Giao dịch MoMo phải dùng IPN MoMo.');
         $payment = DB::table('payments')->where('booking_id', $data['booking_id'])->first();
-        abort_if($payment && array_key_exists($payment->method ?? '', MomoSandboxService::METHODS),
-            403, 'Không dùng callback giả lập cho phương thức MoMo.');
+        abort_if($payment && array_key_exists($payment->method ?? '', MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled'), 403, 'Phương thức MoMo cần IPN MoMo.');
 
         return $this->result($request, $gateway->callback($data['booking_id'],
             $data['transaction_code'], $data['amount'], $data['status']));

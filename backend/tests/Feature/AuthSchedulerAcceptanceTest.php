@@ -12,11 +12,15 @@ use App\Models\Payment;
 use App\Models\Slot;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\Admin\NoShowAdminService;
+use App\Services\Admin\RefundAdminService;
+use App\Services\Admin\SlotService;
 use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
 use App\Services\RefundService;
 use App\Services\TicketQrService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -284,5 +288,110 @@ class AuthSchedulerAcceptanceTest extends TestCase
         $this->assertSame(0, $user->tokens()->count());
         $log = AuditLog::where('action', 'AU-04')->where('entity_id', $user->id)->firstOrFail();
         $this->assertSame($id, $log->changes['token_id']);
+    }
+
+    private function hospitalBooking(): Booking
+    {
+        $booking = $this->booking();
+        $hospital = Doctor::findOrFail($booking->doctor_id)->hospital_id;
+        $exam = DB::table('exam_types')->insertGetId(['hospital_id' => $hospital, 'specialty_id' => $booking->slot->specialty_id,
+            'name' => 'Counter exam', 'price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
+        $booking->update(['booking_type' => 'hospital', 'hospital_id' => $hospital, 'exam_type_id' => $exam, 'doctor_id' => null]);
+        $booking->slot->update(['owner_type' => 'hospital', 'owner_id' => $hospital, 'work_date' => today()->addDay()]);
+
+        return $booking;
+    }
+
+    public function test_store_pay_is_hospital_only_and_confirmation_is_idempotent(): void
+    {
+        $doctorBooking = $this->booking();
+        Sanctum::actingAs(User::findOrFail($doctorBooking->user_id));
+        $this->postJson('/api/payments/bookings/'.$doctorBooking->id.'/store-pay')->assertUnprocessable();
+        $booking = $this->hospitalBooking();
+        Sanctum::actingAs(User::findOrFail($booking->user_id));
+        $this->postJson('/api/payments/bookings/'.$booking->id.'/store-pay')->assertOk();
+        $this->assertSame(today()->addDay()->setTime(8, 30)->timestamp, $booking->refresh()->hold_expires_at->timestamp);
+        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertForbidden();
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $this->travelTo(today()->addDay()->setTime(8, 29));
+        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertOk();
+        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertOk();
+        $this->assertSame('confirmed', $booking->refresh()->status->value);
+        $this->assertSame(1, DB::table('payment_transactions')->where('transaction_code', 'COUNTER-BOOKING-'.$booking->id)->count());
+        $this->assertSame(1, Ticket::where('booking_id', $booking->id)->count());
+        $token = Ticket::where('booking_id', $booking->id)->value('qr_token');
+        app(TicketQrService::class)->verify($token);
+        $claims = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')));
+        $this->assertSame($booking->hospital_id, $claims->fid);
+        $this->assertSame($booking->slot->specialty_id, $claims->spid);
+    }
+
+    public function test_store_pay_rejects_cutoff_and_expiry_releases_once(): void
+    {
+        $booking = $this->hospitalBooking();
+        Sanctum::actingAs(User::findOrFail($booking->user_id));
+        $this->postJson('/api/payments/bookings/'.$booking->id.'/store-pay')->assertOk();
+        $this->travelTo($booking->refresh()->hold_expires_at);
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertUnprocessable();
+        $this->assertSame(1, $this->runJob()['expired_holds']);
+        $this->assertSame(0, $this->runJob()['expired_holds']);
+        $this->assertSame(0, $booking->slot->refresh()->booked_count);
+    }
+
+    public function test_demo_payment_uses_real_fee_and_never_extends_expired_hold(): void
+    {
+        $booking = $this->hospitalBooking();
+        Sanctum::actingAs(User::factory()->admin()->create());
+        config(['payment.demo_gateway.enabled' => false]);
+        $this->postJson('/api/admin/demo/bookings/'.$booking->id.'/simulate-payment')->assertForbidden();
+        config(['payment.demo_gateway.enabled' => true]);
+        $this->postJson('/api/admin/demo/bookings/'.$booking->id.'/simulate-payment')->assertOk();
+        $this->assertSame('confirmed', $booking->refresh()->status->value);
+        $expired = $this->booking();
+        $expired->update(['hold_expires_at' => now()->subSecond()]);
+        $this->postJson('/api/admin/demo/bookings/'.$expired->id.'/simulate-payment')->assertUnprocessable();
+        $this->assertTrue($expired->refresh()->hold_expires_at->isPast());
+    }
+
+    public function test_admin_cannot_edit_a_reserved_slot(): void
+    {
+        $booking = $this->booking();
+        $this->expectException(\InvalidArgumentException::class);
+        app(SlotService::class)->update($booking->slot_id, ['capacity' => 2]);
+    }
+
+    public function test_card_simulator_does_not_call_external_gateway(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.demo_gateway.enabled' => true]);
+        $booking = $this->booking();
+        Sanctum::actingAs(User::findOrFail($booking->user_id));
+        $created = $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'credit_card'])
+            ->assertOk()->assertJsonPath('data.simulation', true);
+        $code = $created->json('data.transaction_code');
+        $this->assertStringStartsWith('SIM-', $code);
+        $this->postJson('/api/payments/simulate', ['transaction_code' => $code, 'status' => 'success'])->assertOk();
+        $this->assertSame('pending_approval', $booking->refresh()->status->value);
+    }
+
+    public function test_complaint_and_refund_console_retries_never_duplicate_money(): void
+    {
+        $booking = $this->booking('confirmed');
+        Ticket::factory()->create(['booking_id' => $booking->id]);
+        Payment::where('booking_id', $booking->id)->update(['status' => 'paid', 'received_amount' => 220000]);
+        $this->travel(16)->minutes();
+        $admin = User::factory()->admin()->create();
+        $service = app(NoShowAdminService::class);
+        $service->confirmNoShow($booking->id, $admin, 'Đã đối chiếu người đến khám');
+        $first = $service->handleComplaint($booking->id, 'accept', $admin, 'Chấp thuận bằng chứng khiếu nại');
+        $second = $service->handleComplaint($booking->id, 'accept', $admin, 'Chấp thuận bằng chứng khiếu nại');
+        $this->assertSame($first['refund']->id, $second['refund']->id);
+        $this->assertSame(1, DB::table('refunds')->where('booking_id', $booking->id)->count());
+        $console = app(RefundAdminService::class);
+        $console->processSimulatedSuccess($first['refund']->id, $admin);
+        $console->processSimulatedSuccess($first['refund']->id, $admin);
+        $this->assertSame(200000, (int) Payment::where('booking_id', $booking->id)->value('refunded_amount'));
+        $this->assertSame(0, AuditLog::where('action', 'AU-16')->where('entity_type', 'refund')->count());
     }
 }

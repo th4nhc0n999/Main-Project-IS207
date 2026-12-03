@@ -29,6 +29,7 @@ use App\Http\Middleware\EnsureActiveBookingAccount;
 use App\Http\Middleware\PaymentApi;
 use App\Models\Booking;
 use App\Models\Ticket;
+use App\Services\StorePayService;
 use App\Services\TicketService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -216,3 +217,12 @@ Route::middleware(ApiBoundary::class)->group(function () {
         });
     });
 });
+
+Route::middleware(['auth:sanctum', 'active', 'role:patient,admin'])->post('/payments/bookings/{booking}/store-pay',
+    function (Request $request, int $booking, StorePayService $service) {
+        return response()->json(['data' => $service->select($booking, $request->user())]);
+    })->whereNumber('booking');
+Route::middleware(['auth:sanctum', 'active', 'role:admin'])->post('/admin/bookings/{booking}/confirm-store-pay',
+    function (Request $request, int $booking, StorePayService $service) {
+        return response()->json(['data' => $service->confirm($booking, $request->user())]);
+    })->whereNumber('booking');

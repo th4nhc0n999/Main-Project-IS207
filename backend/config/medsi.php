@@ -3,6 +3,7 @@
 return [
     'qr_secret' => env('MEDSI_QR_SECRET'),
     'hold_minutes' => 15,
+    'store_pay_cutoff_minutes_before' => 30,
     'grace_minutes' => 5,
     'approval_minutes' => 30,
     'min_lead_doctor_minutes' => 120,

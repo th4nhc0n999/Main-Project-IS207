@@ -14,14 +14,14 @@ class SlotRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'owner_type'   => ['required', 'in:doctor,hospital'],
-            'owner_id'     => ['required', 'integer'],
+            'owner_type' => ['required', 'in:doctor,hospital'],
+            'owner_id' => ['required', 'integer', 'min:1'],
             'specialty_id' => ['required', 'integer', 'exists:specialties,id'],
-            'work_date'    => ['required', 'date'],
-            'start_time'   => ['required'],
-            'end_time'     => ['required'],
-            'capacity'     => ['nullable', 'integer', 'min:1'],
-            'status'       => ['nullable', 'in:available,full,blocked'],
+            'work_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i,H:i:s'],
+            'end_time' => ['required', 'date_format:H:i,H:i:s', 'after:start_time'],
+            'capacity' => ['nullable', 'integer', 'min:1'],
+            'status' => ['nullable', 'in:available,full,blocked'],
         ];
     }
 }

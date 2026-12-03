@@ -24,7 +24,7 @@ class PaymentGatewayService
             if (! in_array($method, ['atm', 'credit_card', 'qr_pay', 'momo'], true)) {
                 $this->invalid('Phương thức thanh toán không hợp lệ.');
             }
-            $momo = array_key_exists($method, MomoSandboxService::METHODS);
+            $momo = array_key_exists($method, MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled');
             if ($momo && ((int) $payment->total_amount < 1000
                 || (int) $payment->total_amount > ($method === 'credit_card' ? 10000000 : 50000000))) {
                 $this->invalid('Số tiền ngoài hạn mức của phương thức MoMo.');
@@ -42,6 +42,7 @@ class PaymentGatewayService
 
                 $pending->hold_expires_at = $booking->hold_expires_at->toIso8601String();
                 $pending->booking_code = $booking->code;
+
                 return $pending;
             }
             if ($payment->method === 'store_pay') {
@@ -61,6 +62,7 @@ class PaymentGatewayService
             $transaction = DB::table('payment_transactions')->find($id);
             $transaction->hold_expires_at = $booking->hold_expires_at->toIso8601String();
             $transaction->booking_code = $booking->code;
+
             return $transaction;
         });
     }
