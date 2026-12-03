@@ -9,20 +9,23 @@ use App\Models\Slot;
 use App\Models\Specialty;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AdminSeedersTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected function setUp(): void
     {
         parent::setUp();
-        config(['database.default' => 'sqlite']);
-        config(['database.connections.sqlite.database' => database_path('database.sqlite')]);
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());
     }
 
     public function test_seeders_populate_all_required_baseline_data(): void
     {
-        $this->artisan('migrate:fresh --database=sqlite --force');
         $this->seed(DatabaseSeeder::class);
 
         // 1. Kiểm tra 14 Chuyên khoa & CK03 là Tim mạch

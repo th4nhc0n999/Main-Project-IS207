@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Models\Booking;
+use App\Models\Doctor;
 use App\Models\Hospital;
 use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
@@ -43,8 +44,10 @@ class HospitalAdminService
         $hospital = Hospital::findOrFail($id);
 
         // Chặn xóa nếu có lịch hẹn bệnh viện đang hoạt động
-        $hasActiveBookings = Booking::where('hospital_id', $hospital->id)
-            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed'])
+        $hasActiveBookings = Booking::where(function ($query) use ($hospital) {
+            $query->where('hospital_id', $hospital->id)->orWhereIn('doctor_id', Doctor::where('hospital_id', $hospital->id)->select('id'));
+        })
+            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed', 'checked_in'])
             ->exists();
 
         if ($hasActiveBookings) {
@@ -55,4 +58,3 @@ class HospitalAdminService
         $hospital->delete();
     }
 }
-

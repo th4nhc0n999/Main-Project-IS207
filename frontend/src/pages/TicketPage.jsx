@@ -103,7 +103,7 @@ export default function TicketPage() {
           }}
           className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
         >
-          {copied ? '✓ Đã sao chép chuỗi JWT!' : '📋 Sao chép chuỗi QR (JWT) để test'}
+          {copied ? 'Đã sao chép mã tiếp nhận' : 'Sao chép mã tiếp nhận'}
         </button>
       )}
     </div>

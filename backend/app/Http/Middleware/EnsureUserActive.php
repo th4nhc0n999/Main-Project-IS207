@@ -27,7 +27,7 @@ class EnsureUserActive
         // Status is pending: user must change password first
         if ($status === UserStatus::PENDING) {
             // Allow password change routes and logout
-            if (! $request->is('api/auth/first-login-change-password') && ! $request->is('api/auth/logout')) {
+            if (! $request->is('api/auth/first-login-change-password') && ! $request->is('api/auth/logout') && ! $request->is('api/auth/me')) {
                 return response()->json([
                     'message' => 'Tài khoản cần đổi mật khẩu trong lần đầu đăng nhập.',
                     'status' => 'pending',

@@ -159,6 +159,41 @@ function AdminBookingsContent() {
     [bookings]
   )
 
+  const handleOverrideAction = async (booking, actionType) => {
+    const promptLabels = {
+      store_pay: `Nhập lý do xác nhận đã thu phí tại quầy cho lịch #${booking.code}:`,
+      check_in: `Nhập lý do ghi nhận tiếp nhận (check-in) thủ công cho lịch #${booking.code}:`,
+      complete: `Nhập lý do xác nhận hoàn thành khám cho lịch #${booking.code}:`,
+      cancel: `Nhập lý do hủy lịch #${booking.code}:`,
+    }
+    const reason = window.prompt(promptLabels[actionType] || "Nhập lý do thực hiện thao tác:")?.trim()
+    if (!reason) return
+
+    setBusyId(booking.id)
+    setFeedback(null)
+    try {
+      let res
+      if (actionType === "store_pay") {
+        res = await adminApi.confirmStorePay(booking.id, reason)
+      } else if (actionType === "check_in") {
+        res = await adminApi.manualCheckIn(booking.id, reason)
+      } else if (actionType === "complete") {
+        res = await adminApi.manualComplete(booking.id, reason)
+      } else {
+        res = await adminApi.cancelBooking(booking.id, reason)
+      }
+      setFeedback({
+        type: "success",
+        text: res?.message || `Đã cập nhật lịch #${booking.code}.`,
+      })
+      setRevision((r) => r + 1)
+    } catch (err) {
+      setFeedback({ type: "error", text: err?.message || "Không thể thực hiện thao tác." })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const handleDemoSimulatePayment = async (booking) => {
     setBusyId(booking.id)
     setFeedback(null)
@@ -488,7 +523,19 @@ function AdminBookingsContent() {
 
                             <td className="py-4 px-4 text-right">
                               <div className="flex flex-wrap justify-end gap-1.5">
-                                {b.status === "pending_payment" && (
+                                {b.status === "pending_payment" && b.payment?.method === "store_pay" && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => handleOverrideAction(b, "store_pay")}
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                                  >
+                                    <CreditCard className="w-3.5 h-3.5 mr-1" />
+                                    <span>Thu tại quầy</span>
+                                  </Button>
+                                )}
+                                {b.status === "pending_payment" && b.payment?.method !== "store_pay" && (
                                   <Button
                                     type="button"
                                     size="sm"
@@ -498,6 +545,43 @@ function AdminBookingsContent() {
                                   >
                                     <CreditCard className="w-3.5 h-3.5 mr-1" />
                                     <span>Demo Thanh toán</span>
+                                  </Button>
+                                )}
+                                {b.status === "confirmed" && (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={isBusy}
+                                      onClick={() => handleOverrideAction(b, "check_in")}
+                                      className="bg-sky-600 hover:bg-sky-700 text-white text-xs"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                      <span>Tiếp nhận</span>
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={isBusy}
+                                      onClick={() => handleOverrideAction(b, "cancel")}
+                                      className="border-rose-300 text-rose-700 hover:bg-rose-50 text-xs"
+                                    >
+                                      <XCircle className="w-3.5 h-3.5 mr-1" />
+                                      <span>Hủy</span>
+                                    </Button>
+                                  </>
+                                )}
+                                {b.status === "checked_in" && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => handleOverrideAction(b, "complete")}
+                                    className="bg-purple-600 hover:bg-purple-700 text-white text-xs"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                    <span>Đã khám</span>
                                   </Button>
                                 )}
                                 {b.status === "pending_approval" && (

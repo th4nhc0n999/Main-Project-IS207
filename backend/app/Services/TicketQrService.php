@@ -13,12 +13,16 @@ use Throwable;
 
 class TicketQrService
 {
-    public function sign(string $ticketCode, string $workDate): string
+    public function sign(string $ticketCode, string $workDate, array $context = []): string
     {
         return JWT::encode([
             'iss' => 'medsi',
             'aud' => 'ticket-check-in',
             'sub' => $ticketCode,
+            'tid' => $ticketCode,
+            'fid' => $context['fid'] ?? null,
+            'spid' => $context['spid'] ?? null,
+            'date' => $workDate,
             'iat' => now()->timestamp,
             'exp' => CarbonImmutable::parse($workDate, config('app.timezone'))->addDay()->startOfDay()->timestamp,
         ], $this->key(), 'HS256');

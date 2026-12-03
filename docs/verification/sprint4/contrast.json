@@ -1,0 +1,32 @@
+[
+  {
+    "route": "/",
+    "violations": [],
+    "incomplete": 0
+  },
+  {
+    "route": "/dat-kham/bac-si",
+    "violations": [],
+    "incomplete": 0
+  },
+  {
+    "route": "/dat-kham/benh-vien",
+    "violations": [],
+    "incomplete": 0
+  },
+  {
+    "route": "/doctors",
+    "violations": [],
+    "incomplete": 0
+  },
+  {
+    "route": "/login",
+    "violations": [],
+    "incomplete": 0
+  },
+  {
+    "route": "/register",
+    "violations": [],
+    "incomplete": 0
+  }
+]

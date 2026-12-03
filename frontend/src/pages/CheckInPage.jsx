@@ -55,7 +55,7 @@ export default function CheckInPage() {
             value={token}
             onChange={(e) => setToken(e.target.value)}
             className="mt-2 min-h-32 w-full rounded-lg border border-slate-300 p-3 font-mono text-sm focus:border-sage-500 focus:outline-none"
-            placeholder="Dán chuỗi JWT mã QR tại đây..."
+            placeholder="Dán mã tiếp nhận từ phiếu khám…"
           />
         </label>
         <button

@@ -44,7 +44,7 @@ class DoctorAdminService
 
         // Quy tắc BR-ADM-01: Chặn xóa nếu đang có lịch hẹn pending hoặc confirmed
         $hasActiveBookings = Booking::where('doctor_id', $doctor->id)
-            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed'])
+            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed', 'checked_in'])
             ->exists();
 
         if ($hasActiveBookings) {
@@ -55,4 +55,3 @@ class DoctorAdminService
         $doctor->delete();
     }
 }
-

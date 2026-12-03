@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="D:\main_project\backend\phpunit.xml" tests="5" assertions="28" errors="0" failures="0" skipped="0" time="105.907827">
+    <testsuite name="Feature" tests="5" assertions="28" errors="0" failures="0" skipped="0" time="105.907827">
+      <testsuite name="Tests\Feature\AdminMasterCatalogTest" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" tests="4" assertions="25" errors="0" failures="0" skipped="0" time="104.219309">
+        <testcase name="test_non_admin_cannot_access_catalog_apis" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="38" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="3" time="25.300425"/>
+        <testcase name="test_admin_can_crud_specialty" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="46" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="11" time="29.948128"/>
+        <testcase name="test_admin_cannot_delete_doctor_with_active_bookings" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="80" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="5" time="23.992609"/>
+        <testcase name="test_admin_can_soft_delete_hospital_and_exam_type" file="D:\main_project\backend\tests\Feature\AdminMasterCatalogTest.php" line="118" class="Tests\Feature\AdminMasterCatalogTest" classname="Tests.Feature.AdminMasterCatalogTest" assertions="6" time="24.978148"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\AuthSchedulerAcceptanceTest" file="D:\main_project\backend\tests\Feature\AuthSchedulerAcceptanceTest.php" tests="1" assertions="3" errors="0" failures="0" skipped="0" time="1.688518">
+        <testcase name="test_admin_cannot_edit_a_reserved_slot" file="D:\main_project\backend\tests\Feature\AuthSchedulerAcceptanceTest.php" line="357" class="Tests\Feature\AuthSchedulerAcceptanceTest" classname="Tests.Feature.AuthSchedulerAcceptanceTest" assertions="3" time="1.688518"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

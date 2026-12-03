@@ -43,6 +43,7 @@ class PatientProfileService
     public function createProfile(User $user, array $data, string $ip, ?string $userAgent): PatientProfile
     {
         return DB::transaction(function () use ($user, $data, $ip, $userAgent) {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $maxProfiles = (int) config('medsi.max_profiles_per_user', 10);
             $currentCount = $user->patientProfiles()->count();
 
@@ -100,6 +101,7 @@ class PatientProfileService
     public function updateProfile(PatientProfile $profile, array $data): PatientProfile
     {
         return DB::transaction(function () use ($profile, $data) {
+            User::query()->whereKey($profile->user_id)->lockForUpdate()->firstOrFail();
             if (! empty($data['is_default'])) {
                 PatientProfile::where('user_id', $profile->user_id)
                     ->where('id', '<>', $profile->id)
@@ -162,13 +164,19 @@ class PatientProfileService
      */
     public function restoreProfile(int $id, User $user): PatientProfile
     {
-        $profile = PatientProfile::onlyTrashed()
-            ->where('user_id', $user->id)
-            ->findOrFail($id);
+        return DB::transaction(function () use ($id, $user) {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($user->patientProfiles()->count() >= (int) config('medsi.max_profiles_per_user', 10)) {
+                throw ValidationException::withMessages(['profile_limit' => 'Đã đạt giới hạn hồ sơ đang dùng.']);
+            }
+            $profile = PatientProfile::onlyTrashed()->where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+            $profile->is_default = ! $user->patientProfiles()->where('is_default', true)->exists();
+            $profile->restore();
+            $profile->save();
+            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, $user, ['action_type' => 'restore']);
 
-        $profile->restore();
-
-        return $profile;
+            return $profile;
+        });
     }
 
     /**

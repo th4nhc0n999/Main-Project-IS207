@@ -45,9 +45,9 @@ const adminReportApi = {
   /**
    * Báo cáo 4: Top Bác sĩ & Chuyên khoa được đặt nhiều nhất.
    */
-  getTopBooked({ limit = 5 } = {}) {
+  getTopBooked({ from_date, to_date, limit = 5 } = {}) {
     return axiosClient.get('/admin/reports/top-booked', {
-      params: buildParams({ limit }),
+      params: buildParams({ from_date, to_date, limit }),
     });
   },
 
@@ -59,7 +59,7 @@ const adminReportApi = {
       this.getBookingStatus({ from_date, to_date }),
       this.getNetRevenue({ from_date, to_date }),
       this.getCancellationRate({ from_date, to_date }),
-      this.getTopBooked({ limit }),
+      this.getTopBooked({ from_date, to_date, limit }),
     ]);
 
     return {

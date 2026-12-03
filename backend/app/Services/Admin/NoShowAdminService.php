@@ -3,17 +3,18 @@
 namespace App\Services\Admin;
 
 use App\Enums\BookingEvent;
-use App\Enums\BookingStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Refund;
+use App\Models\Slot;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
+use App\Services\RefundService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class NoShowAdminService
@@ -48,11 +49,11 @@ class NoShowAdminService
 
             // Kiểm tra ticket xem đã check_in chưa
             $ticket = $booking->ticket ?? Ticket::where('booking_id', $booking->id)->first();
-            if ($ticket) {
-                $ticketStatus = $ticket->status instanceof \App\Enums\TicketStatus ? $ticket->status->value : (string) $ticket->status;
-                if (in_array($ticketStatus, ['checked_in', 'completed'], true)) {
-                    continue;
-                }
+            $ticketStatus = $ticket?->status instanceof \App\Enums\TicketStatus
+                ? $ticket->status->value
+                : (string) ($ticket?->status ?? '');
+            if (! $ticket || $ticketStatus !== 'issued') {
+                continue;
             }
 
             $thresholdMinutes = $booking->booking_type === 'doctor' ? $docThresholdMinutes : $hospThresholdMinutes;
@@ -107,67 +108,45 @@ class NoShowAdminService
      */
     public function handleComplaint(int $bookingId, string $resolution, User $admin, string $notes): array
     {
-        if (! in_array($resolution, ['accept', 'reject'], true)) {
-            throw new InvalidArgumentException("Phương án giải quyết phải là 'accept' hoặc 'reject'.");
+        abort_unless($admin->role === 'admin' && $admin->status->value === 'active', 403);
+        if (! in_array($resolution, ['accept', 'reject'], true) || trim($notes) === '') {
+            throw new InvalidArgumentException('Chọn phương án giải quyết và nhập lý do.');
         }
 
         return DB::transaction(function () use ($bookingId, $resolution, $admin, $notes) {
-            $booking = Booking::with(['payment'])->findOrFail($bookingId);
-
-            $statusValue = $booking->status instanceof BookingStatus ? $booking->status->value : (string) $booking->status;
-
-            if ($statusValue !== 'no_show') {
-                throw new InvalidArgumentException("Chỉ có thể xử lý khiếu nại cho lịch ở trạng thái 'no_show' (hiện tại: {$statusValue}).");
+            $reference = Booking::findOrFail($bookingId);
+            Slot::query()->whereKey($reference->slot_id)->lockForUpdate()->firstOrFail();
+            $booking = Booking::query()->lockForUpdate()->findOrFail($bookingId);
+            if ($booking->status->value !== 'no_show') {
+                throw new InvalidArgumentException('Chỉ xử lý khiếu nại lịch no_show.');
             }
-
-            $refund = null;
-            if ($resolution === 'accept') {
-                $payment = $booking->payment;
-                if (! $payment) {
-                    throw new InvalidArgumentException('Không tìm thấy bản ghi thanh toán của lịch khám để hoàn tiền.');
+            $existing = DB::table('audit_logs')->where('action', 'NO_SHOW_COMPLAINT')->where('entity_type', 'booking')
+                ->where('entity_id', $bookingId)->first();
+            if ($existing) {
+                $previous = json_decode($existing->changes, true);
+                if ($previous['resolution'] !== $resolution) {
+                    throw new InvalidArgumentException('Khiếu nại đã có quyết định khác.');
                 }
 
-                // Tạo yêu cầu hoàn tiền theo phê duyệt khiếu nại (hoàn 100% phí khám)
-                $refundAmount = (float) $payment->exam_fee;
-                $refund = Refund::create([
-                    'payment_id' => $payment->id,
-                    'booking_id' => $booking->id,
-                    'amount' => $refundAmount,
-                    'exam_fee_refunded' => $refundAmount,
-                    'service_fee_refunded' => 0,
-                    'policy_case' => 'no_show_complaint_accepted',
-                    'reason' => "Khiếu nại được Admin chấp thuận: {$notes}",
-                    'status' => 'approved',
-                    'refund_ref' => 'REF-COMPLAINT-'.strtoupper(Str::random(8)),
-                    'requested_by' => $admin->id,
-                    'approved_by' => $admin->id,
-                    'requested_at' => now(),
-                ]);
+                return ['booking_id' => $bookingId, 'resolution' => $resolution, 'refund' => Refund::where('refund_ref', 'complaint-'.$bookingId)->first()];
             }
+            $refund = null;
+            if ($resolution === 'accept') {
+                $payment = DB::table('payments')->where('booking_id', $bookingId)->lockForUpdate()->first();
+                if (! $payment) {
+                    throw new InvalidArgumentException('Không có thanh toán để đối soát.');
+                }
+                $service = app(RefundService::class);
+                $refund = $service->request($payment, (int) $payment->exam_fee - (int) $payment->discount_amount,
+                    0, 'no_show_complaint_accepted', 'complaint-'.$bookingId, $notes);
+                if ($refund) {
+                    $refund = $service->transition($refund->id, 'approved', $admin);
+                }
+            }
+            app(AuditLogger::class)->log('NO_SHOW_COMPLAINT', 'booking', $bookingId, $admin,
+                ['resolution' => $resolution, 'refund_id' => $refund?->id], $notes);
 
-            // Ghi Audit Log cho khiếu nại
-            AuditLog::create([
-                'actor_id' => $admin->id,
-                'actor_type' => 'user',
-                'action' => 'AU-11',
-                'entity_type' => 'booking',
-                'entity_id' => $booking->id,
-                'reason' => "Admin giải quyết khiếu nại vắng mặt ({$resolution}): {$notes}",
-                'changes' => [
-                    'resolution' => $resolution,
-                    'notes' => $notes,
-                    'refund_created' => $refund ? $refund->refund_ref : null,
-                ],
-                'ip_address' => request()->ip() ?? '127.0.0.1',
-                'occurred_at' => now(),
-            ]);
-
-            return [
-                'booking_id' => $booking->id,
-                'resolution' => $resolution,
-                'notes' => $notes,
-                'refund' => $refund,
-            ];
-        });
+            return ['booking_id' => $bookingId, 'resolution' => $resolution, 'notes' => $notes, 'refund' => $refund];
+        }, 5);
     }
 }

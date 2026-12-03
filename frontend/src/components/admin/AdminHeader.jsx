@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom"
-import { BarChart3, ClipboardList, Database, RotateCcw } from "lucide-react"
+import { BarChart3, ClipboardList, Database, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const NAV_ITEMS = [
@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { to: "/admin/refunds", label: "Duyệt Hoàn Tiền", Icon: RotateCcw, accent: "text-rose-300" },
   { to: "/admin/catalog", label: "Danh Mục & Slots", Icon: Database, accent: "text-sky-300" },
   { to: "/admin/reports", label: "Báo Cáo", Icon: BarChart3, accent: "text-emerald-300" },
+  { to: "/admin/operations", label: "Điều Hành Cơ Sở", Icon: SlidersHorizontal, accent: "text-teal-300" },
 ]
 
 export default function AdminHeader({ badge, badgeIcon: BadgeIcon, title, subtitle }) {
