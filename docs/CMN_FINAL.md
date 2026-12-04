@@ -215,3 +215,7 @@ Các đề xuất Sprint 3 không thay quyết định baseline. Bảng dưới 
 ## Kiểm tra schema
 
 Lệnh chỉ đọc: `php artisan medsi:schema-check`. Kiểm tra 14 bảng, tên cột, unique keys, InnoDB, quy tắc xóa FK, DECIMAL(12,0) cho tiền và qr_token 512 ký tự. Ngoại lệ có chủ đích: exam_types.hospital_id CASCADE. Booking-type được bảo vệ trong state machine và request theo quyết định fallback MySQL. Kết quả thực chạy xem [báo cáo rà soát](SPRINT4_REVIEW.md).
+
+## Mở rộng sau Sprint ngày 05/12/2026
+
+Theo lựa chọn 2 của người giao việc cho Fix_Dat_lich.md, schema vật lý chuyển sang [v1.2](medsi_schema_v1.2.sql), thêm 7 cột liên hệ/địa chỉ tùy chọn trong patient_profiles. Các quyết định Sprint ở trên giữ lịch sử; phần mở rộng được ghi trong [PRF_DD](PRF_DD.md) và [bàn giao](FIX_DAT_LICH_HANDOFF.md). CLI schema-check mặc định đối chiếu bản vật lý mới; dùng --schema=../docs/medsi_schema_v1.sql khi cần xem chênh lệch với bản cũ.

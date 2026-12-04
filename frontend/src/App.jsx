@@ -33,6 +33,11 @@ function AccountBoundary() {
   return <PageLayout />
 }
 
+function PaymentAlias() {
+  const location = useLocation()
+  return <Navigate to={'/payment' + location.search + location.hash} replace />
+}
+
 function MyBookingsRoute() {
   const [params] = useSearchParams()
   return ['profiles', 'account'].includes(params.get('tab')) ? <MyBookingsPage /> : <BookingHistoryPage />
@@ -79,7 +84,7 @@ function App() {
             {/* 3.2. Thanh toán đặt khám */}
             <Route path="/bookings/:bookingId/refunds" element={<PaymentPage />} />
             <Route path="/payment" element={<PaymentPage />} />
-            <Route path="/payments" element={<Navigate to="/payment" replace />} />
+            <Route path="/payments" element={<PaymentAlias />} />
 
             {/* 4. Đăng nhập / Đăng ký */}
             <Route path="/login" element={<LoginPage />} />

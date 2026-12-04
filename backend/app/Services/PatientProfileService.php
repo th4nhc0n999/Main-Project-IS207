@@ -73,6 +73,7 @@ class PatientProfileService
                 'guardian_phone' => $data['guardian_phone'] ?? null,
                 'guardian_relationship' => $data['guardian_relationship'] ?? null,
                 'is_default' => $isDefault,
+                ...array_intersect_key($data, array_flip(['province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'])),
             ]);
 
             // Ghi nhận bằng chứng đồng ý điều khoản
@@ -109,7 +110,9 @@ class PatientProfileService
             }
 
             $profile->update($data);
-            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user, $data);
+            $contactKeys = array_flip(['province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email']);
+            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user,
+                [...array_diff_key($data, $contactKeys), 'contact_fields_updated' => array_keys(array_intersect_key($data, $contactKeys))]);
 
             return $profile->fresh();
         });

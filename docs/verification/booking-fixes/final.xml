@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="D:\main_project\backend\phpunit.xml" tests="5" assertions="74" errors="0" failures="0" skipped="0" time="23.784297">
+    <testsuite name="Feature" tests="5" assertions="74" errors="0" failures="0" skipped="0" time="23.784297">
+      <testsuite name="Tests\Feature\BookingDemoPreparationTest" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" tests="2" assertions="17" errors="0" failures="0" skipped="0" time="13.637653">
+        <testcase name="test_preparation_produces_bookable_and_confirmed_today_without_duplicates" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="35" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="14" time="13.124060"/>
+        <testcase name="test_preparation_is_disabled_when_demo_flag_is_off" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="63" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="3" time="0.513593"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\BookingHistoryCountsTest" file="D:\main_project\backend\tests\Feature\BookingHistoryCountsTest.php" tests="1" assertions="7" errors="0" failures="0" skipped="0" time="3.835022">
+        <testcase name="test_history_counts_do_not_mix_payment_and_approval_or_other_accounts" file="D:\main_project\backend\tests\Feature\BookingHistoryCountsTest.php" line="18" class="Tests\Feature\BookingHistoryCountsTest" classname="Tests.Feature.BookingHistoryCountsTest" assertions="7" time="3.835022"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\ProfileContactFieldsTest" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" tests="2" assertions="50" errors="0" failures="0" skipped="0" time="6.311622">
+        <testcase name="test_optional_contact_fields_survive_reload_and_can_be_cleared_without_leaking" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" line="24" class="Tests\Feature\ProfileContactFieldsTest" classname="Tests.Feature.ProfileContactFieldsTest" assertions="35" time="3.697101"/>
+        <testcase name="test_address_hierarchy_and_email_are_checked_even_on_partial_update" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" line="59" class="Tests\Feature\ProfileContactFieldsTest" classname="Tests.Feature.ProfileContactFieldsTest" assertions="15" time="2.614521"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

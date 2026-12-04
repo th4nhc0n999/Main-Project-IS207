@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="D:\main_project\backend\phpunit.xml" tests="7" assertions="178" errors="0" failures="0" skipped="0" time="63.824237">
+    <testsuite name="Feature" tests="7" assertions="178" errors="0" failures="0" skipped="0" time="63.824237">
+      <testsuite name="Tests\Feature\AdminSeedersTest" file="D:\main_project\backend\tests\Feature\AdminSeedersTest.php" tests="1" assertions="67" errors="0" failures="0" skipped="0" time="22.080056">
+        <testcase name="test_seeders_populate_all_required_baseline_data" file="D:\main_project\backend\tests\Feature\AdminSeedersTest.php" line="27" class="Tests\Feature\AdminSeedersTest" classname="Tests.Feature.AdminSeedersTest" assertions="67" time="22.080056"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\BookingDemoPreparationTest" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" tests="2" assertions="17" errors="0" failures="0" skipped="0" time="13.914173">
+        <testcase name="test_preparation_produces_bookable_and_confirmed_today_without_duplicates" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="35" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="14" time="13.346221"/>
+        <testcase name="test_preparation_is_disabled_when_demo_flag_is_off" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="63" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="3" time="0.567952"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\E2E\E15_ChildProfileAndConsentTest" file="D:\main_project\backend\tests\Feature\E2E\E15_ChildProfileAndConsentTest.php" tests="1" assertions="23" errors="0" failures="0" skipped="0" time="17.059393">
+        <testcase name="test_e15_child_profile_requires_guardian_consent_and_returns_masked_data" file="D:\main_project\backend\tests\Feature\E2E\E15_ChildProfileAndConsentTest.php" line="16" class="Tests\Feature\E2E\E15_ChildProfileAndConsentTest" classname="Tests.Feature.E2E.E15_ChildProfileAndConsentTest" assertions="23" time="17.059393"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\E2E\E17_ProfileDeletionPolicyTest" file="D:\main_project\backend\tests\Feature\E2E\E17_ProfileDeletionPolicyTest.php" tests="1" assertions="21" errors="0" failures="0" skipped="0" time="5.060857">
+        <testcase name="test_e17_profile_deletion_policy_three_scenarios_and_restore" file="D:\main_project\backend\tests\Feature\E2E\E17_ProfileDeletionPolicyTest.php" line="22" class="Tests\Feature\E2E\E17_ProfileDeletionPolicyTest" classname="Tests.Feature.E2E.E17_ProfileDeletionPolicyTest" assertions="21" time="5.060857"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\ProfileContactFieldsTest" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" tests="2" assertions="50" errors="0" failures="0" skipped="0" time="5.709758">
+        <testcase name="test_optional_contact_fields_survive_reload_and_can_be_cleared_without_leaking" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" line="24" class="Tests\Feature\ProfileContactFieldsTest" classname="Tests.Feature.ProfileContactFieldsTest" assertions="35" time="3.057191"/>
+        <testcase name="test_address_hierarchy_and_email_are_checked_even_on_partial_update" file="D:\main_project\backend\tests\Feature\ProfileContactFieldsTest.php" line="59" class="Tests\Feature\ProfileContactFieldsTest" classname="Tests.Feature.ProfileContactFieldsTest" assertions="15" time="2.652567"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

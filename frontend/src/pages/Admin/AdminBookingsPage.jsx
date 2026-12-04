@@ -74,9 +74,7 @@ export default function AdminBookingsPage() {
     setBusy(true)
     setActionError("")
     try {
-      if (newStatus === "store_pay") {
-        await client.post(`/admin/bookings/${bookingId}/confirm-store-pay`, { reason })
-      } else if (newStatus === "confirmed") {
+      if (newStatus === "confirmed") {
         await client.post(`/admin/demo/bookings/${bookingId}/override-decision`, { decision: "approve", reason })
       } else if (newStatus === "completed") {
         await client.post(`/admin/bookings/${bookingId}/complete`, { reason })
@@ -302,7 +300,6 @@ export default function AdminBookingsPage() {
                             </Button>
                           )}
 
-                          {b.status === "pending_payment" && b.payment?.method === "store_pay" && <Button disabled={busy} onClick={() => handleUpdateStatus(b.id, "store_pay")}>Xác nhận đã thu phí</Button>}
                           {b.status === "confirmed" && <Button disabled={busy} onClick={() => handleUpdateStatus(b.id, "checked_in")}>Ghi nhận tiếp nhận</Button>}
                           {/* Complete visit */}
                           {b.status === "checked_in" && (

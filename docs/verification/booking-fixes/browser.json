@@ -1,0 +1,14 @@
+{
+  "profile_roundtrip": "passed",
+  "address_dependency": "passed",
+  "guardian_validation": "passed",
+  "child_booking": {
+    "id": 2,
+    "status": "pending_payment"
+  },
+  "approval_filter": "passed",
+  "profile_edit_reload": "passed",
+  "doctor_dedup_and_complete": "passed",
+  "role_guards": "passed",
+  "page_errors": []
+}

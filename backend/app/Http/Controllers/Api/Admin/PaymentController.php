@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentRequest;
 use App\Http\Resources\PaymentResource;
 use App\Services\RefundService;
+use App\Support\SimulationAccess;
 
 class PaymentController extends Controller
 {
@@ -18,11 +19,7 @@ class PaymentController extends Controller
 
     private function simulationOnly(): void
     {
-        abort_unless(
-            app()->environment(['local', 'testing']) || config('payment.demo_gateway.enabled'),
-            403,
-            'Chỉ dùng chức năng mô phỏng trong môi trường thử nghiệm.'
-        );
+        SimulationAccess::ensureAllowed();
     }
 
     private function result(PaymentRequest $request, object $result)

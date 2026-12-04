@@ -4,7 +4,6 @@ import BookingSteps from '@/components/BookingSteps'
 import BookingSignIn from '@/components/BookingSignIn'
 import { useAuth } from '@/context/AuthContext'
 import paymentApi from '@/api/paymentApi'
-import client from '@/api/axiosClient'
 import useApi, { money } from '@/api/useApi'
 
 const methods = [
@@ -76,12 +75,10 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
     setIssue('')
     setNotice('')
     try {
-      if (action === 'store-pay') {
-        await client.post('/payments/bookings/'+id+'/store-pay')
-        setNotice('Đã chọn thanh toán tại cơ sở. Vui lòng hoàn tất trước hạn hiển thị.')
-      } else if (action === 'start') {
+      if (action === 'start') {
         const { data: result } = await paymentApi.start({ booking_id: Number(id), method })
         setTx({ ...result, method })
+        if (result.status === 'failed') setIssue('Không tạo được giao dịch thanh toán. Bạn có thể thử lại hoặc đổi phương thức trong hạn giữ chỗ ban đầu.')
       } else if (action === 'query') {
         const { data: result } = await paymentApi.queryMomo(code)
         if (result.status === 'pending') setNotice('MoMo chưa có kết quả cuối cùng.')
@@ -89,11 +86,11 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
         if (result.status !== 'pending') setTx(null)
       } else {
         const abandon = action === 'change-method'
-        const { data: result } = await paymentApi.simulate({ transaction_code: code, status: abandon ? 'failed' : action })
+        const { data: result } = abandon ? await paymentApi.cancelSimulation(code) : await paymentApi.simulate({ transaction_code: code, status: action })
         setTx(null)
         if (abandon && result.status === 'failed') {
           choose('')
-          setNotice('Đã dừng lượt VietQR thử nghiệm. Bạn có thể chọn phương thức khác trong thời gian còn lại.')
+          setNotice('Đã dừng giao dịch mô phỏng. Bạn có thể chọn phương thức khác trong thời gian còn lại.')
         }
         if (action === 'failed') setNotice('Giao dịch thử nghiệm thất bại. Hạn giữ chỗ vẫn giữ nguyên.')
       }
@@ -133,8 +130,7 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
                   <input type="radio" name="method" value={value} checked={method===value} onChange={() => {choose(value);setIssue('');setNotice('')}}/>
                 </label>)}</div></fieldset>}
             {code && <p>Phương thức: <strong>{counter ? 'Tại cơ sở' : methods.find(m => m.id === method)?.name}</strong></p>}
-            {counter ? <p>Vui lòng hoàn tất thanh toán trước hạn để Admin xác nhận. Mã lịch {booking.code}.</p> : <>
-              {booking.booking_type === "hospital" && !code && <button disabled={busy} onClick={() => act("store-pay")}>Thanh toán tại cơ sở</button>}
+            {counter ? <p>Đây là phương thức cũ đã ngừng nhận thanh toán mới. Liên hệ hỗ trợ để đối soát lịch sử. Mã lịch {booking.code}.</p> : <>
               {!tx && <button disabled={busy || !method} onClick={() => act('start')}>{code ? 'Mở lại giao dịch' : 'Tiếp tục thanh toán'}</button>}
               {tx?.qr_svg && <figure><img width="288" height="288" alt={provider ? 'Mã thanh toán từ MoMo Sandbox' : 'Mã chuyển khoản VietQR'} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(tx.qr_svg)}/>
                 <figcaption>{method === 'qr_pay' ? <div className="vietqr-apps">
@@ -147,7 +143,7 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
               {tx?.payment_description && <p>Nội dung: {tx.payment_description}</p>}
               {tx?.checkout?.payUrl && <a className="inline-block font-semibold underline" href={tx.checkout.payUrl}>Mở trang thanh toán của MoMo Sandbox</a>}
               {tx?.needs_query && <p>Đang chờ kết quả tạo giao dịch từ MoMo.</p>}
-              {code && method === 'qr_pay' && <button disabled={busy} className="secondary-action" onClick={() => act('change-method')}>Đổi phương thức thanh toán</button>}
+              {code?.startsWith('SIM-') && <button disabled={busy} className="secondary-action" onClick={() => act('change-method')}>Đổi phương thức thanh toán</button>}
               {provider && code && <p>Để đổi phương thức, trên trang MoMo chọn “Quay về”, rồi chọn “Huỷ giao dịch”. MedSi sẽ kiểm tra kết quả khi bạn quay lại lịch này.</p>}
               {tx?.simulation && <div><p>Mô phỏng kết quả thu tiền để kiểm thử:</p>
                 <button disabled={busy} onClick={()=>act('success')}>Mô phỏng đã thu tiền</button>
