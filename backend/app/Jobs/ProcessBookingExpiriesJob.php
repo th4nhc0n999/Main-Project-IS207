@@ -7,6 +7,7 @@ use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
+use App\Services\ReconcileMomoPayments;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -25,11 +26,13 @@ class ProcessBookingExpiriesJob implements ShouldQueue
 
     public function handle(BookingStateMachine $stateMachine, AuditLogger $auditLogger): array
     {
+        $momoQueries = app(ReconcileMomoPayments::class)->run();
         $expiredHoldsCount = $this->processExpiredHolds($stateMachine, $auditLogger);
         $expiredApprovalsCount = $this->processExpiredApprovals($stateMachine, $auditLogger);
         $noShowEligibleCount = $this->processNoShowEligibility($auditLogger);
 
         return [
+            'momo_queries' => $momoQueries,
             'expired_holds' => $expiredHoldsCount,
             'expired_approvals' => $expiredApprovalsCount,
             'no_show_eligible' => $noShowEligibleCount,

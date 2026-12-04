@@ -76,7 +76,7 @@ function HospitalBooking({ initialHospital }) {
   }, [])
 
   useEffect(() => {
-    if (!hospital || !user) return
+    if (!hospital || authLoading || user?.status !== 'active' || !['patient', 'admin'].includes(user.role)) return
     let active = true
     api
       .options(hospital)
@@ -96,9 +96,9 @@ function HospitalBooking({ initialHospital }) {
     return () => {
       active = false
     }
-  }, [hospital, user])
+  }, [hospital, user, authLoading])
 
-  const slotPath = hospital && user && form.specialty_id
+  const slotPath = hospital && user?.status === 'active' && ['patient', 'admin'].includes(user.role) && form.specialty_id
     ? `/hospitals/${hospital}/slots?specialty_id=${form.specialty_id}` : null
   const slotResult = useApi(slotPath)
   const slots = slotResult.data?.data || empty
@@ -229,6 +229,7 @@ function HospitalBooking({ initialHospital }) {
 
   if (authLoading) return <p className="p-8 text-center text-slate-500">Đang kiểm tra đăng nhập…</p>
   if (!user) return <BookingSignIn title="Đặt khám tại bệnh viện" />
+  if (user.status !== 'active' || !['patient', 'admin'].includes(user.role)) return <p className="clinic" role="alert">Tài khoản không có quyền tạo hồ sơ hoặc đặt khám bệnh viện.</p>
 
   const hospitalImage = currentHospital?.id ? `/media/directory/hospital-${currentHospital.id}.jpg` : null
 

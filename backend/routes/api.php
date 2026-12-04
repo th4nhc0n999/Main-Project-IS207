@@ -29,13 +29,18 @@ use App\Http\Middleware\EnsureActiveBookingAccount;
 use App\Http\Middleware\PaymentApi;
 use App\Models\Booking;
 use App\Models\Ticket;
-use App\Services\StorePayService;
 use App\Services\TicketService;
+use App\Support\ProfileAddressCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']));
+Route::get('/profile-options', function (Request $request, ProfileAddressCatalog $catalog) {
+    $data = $request->validate(['province' => ['nullable', 'string', 'max:150'], 'district' => ['nullable', 'string', 'max:150']]);
+
+    return response()->json(['data' => $catalog->options($data['province'] ?? null, $data['district'] ?? null)]);
+})->middleware('throttle:120,1');
 Route::get('/directory', [DirectoryController::class, 'index']);
 Route::get('/doctors/{doctor}', [DirectoryController::class, 'show'])->whereNumber('doctor');
 
@@ -183,6 +188,7 @@ Route::middleware([PaymentApi::class.':sanctum', 'active', 'role:patient,admin']
     Route::post('/payments/start', [App\Http\Controllers\Api\PaymentController::class, 'start']);
     Route::get('/payments/bookings/{booking}', [App\Http\Controllers\Api\PaymentController::class, 'show'])->whereNumber('booking');
     Route::post('/payments/simulate', [App\Http\Controllers\Api\PaymentController::class, 'simulate']);
+    Route::post('/payments/transactions/{code}/cancel-simulation', [App\Http\Controllers\Api\PaymentController::class, 'cancelSimulation']);
     Route::get('/payments/transactions/{code}', [App\Http\Controllers\Api\PaymentController::class, 'transaction']);
     Route::post('/payments/refunds/{refund}/transition', [PaymentController::class, 'refund'])->whereNumber('refund')->middleware('role:admin');
 });
@@ -217,12 +223,3 @@ Route::middleware(ApiBoundary::class)->group(function () {
         });
     });
 });
-
-Route::middleware(['auth:sanctum', 'active', 'role:patient,admin'])->post('/payments/bookings/{booking}/store-pay',
-    function (Request $request, int $booking, StorePayService $service) {
-        return response()->json(['data' => $service->select($booking, $request->user())]);
-    })->whereNumber('booking');
-Route::middleware(['auth:sanctum', 'active', 'role:admin'])->post('/admin/bookings/{booking}/confirm-store-pay',
-    function (Request $request, int $booking, StorePayService $service) {
-        return response()->json(['data' => $service->confirm($booking, $request->user())]);
-    })->whereNumber('booking');

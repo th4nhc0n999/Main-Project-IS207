@@ -20,6 +20,7 @@ const paymentApi = {
   simulate: (data) => {
     return axiosClient.post('/payments/simulate', data);
   },
+  cancelSimulation: code => axiosClient.post(`/payments/transactions/${code}/cancel-simulation`),
 
   /**
    * Lấy thông tin thanh toán của một booking

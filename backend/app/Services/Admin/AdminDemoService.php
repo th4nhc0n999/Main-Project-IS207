@@ -37,7 +37,7 @@ class AdminDemoService
             }
             $payment = app(PaymentService::class)->create($booking);
             if ($payment->method === 'store_pay') {
-                throw ValidationException::withMessages(['method' => 'Hãy dùng xác nhận store_pay.']);
+                throw ValidationException::withMessages(['method' => 'Thanh toán tại cơ sở đã ngừng. Lịch sử cũ cần đối soát qua hỗ trợ.']);
             }
             DB::table('payments')->where('id', $payment->id)->update(['method' => 'qr_pay', 'updated_at' => now()]);
             app(PaymentGatewayService::class)->callback($booking->id, 'TX-DEMO-'.Str::uuid(),

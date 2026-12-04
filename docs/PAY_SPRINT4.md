@@ -52,3 +52,11 @@ Bảng 14 dòng chính thức giữ tại [baseline mục 5](MedSi_Tai_lieu_thon
 PaymentService/PaymentGatewayService/RefundService là nguồn xử lý chung. AdminDemoService và RefundAdminService gọi lại các dịch vụ này. Cờ payment.demo_gateway.enabled bật thì QR/thẻ là cổng nội bộ giả lập; cờ tắt giữ MoMo Sandbox cho momo/atm/credit_card khi có cấu hình hợp lệ. Mã MOMO không được xác nhận bằng API simulate. Nguồn thu demo_admin và counter được ghi AU-17; hoàn tiền ghi AU-18. Các màn tương ứng: /payment, /admin/bookings, /admin/operations.
 
 [Hai phỏng vấn chưa có kết quả trong nguồn](SPRINT4_INTERVIEWS.md).
+
+## Quyết định và sửa lỗi sau rà soát ngày 05/12/2026
+
+Theo DANH_SACH_LOI_PAYMENT_CAN_SUA.md được người giao việc yêu cầu thực hiện, **ngừng tạo thanh toán tại cơ sở và thu tại quầy**. Nội dung store_pay ở bản Sprint phía trên là lịch sử; giữ enum/cột/khả năng đọc các bản ghi cũ, gỡ hai API và các nút tạo/thu mới. Các phương thức mới chỉ còn momo, qr_pay, atm, credit_card.
+
+Kết quả failed không phủ nhận một khoản thu được xác minh đến sau. failed → success được ghi nhận dưới khóa giao dịch, không hồi sinh booking đã expired; tạo một refund theo mã transaction ổn định. success không bị ghi đè bởi failed hoặc receipt MoMo khác; mâu thuẫn/thiếu receipt hợp lệ được ghi đối soát. Cờ demo chỉ quyết định nguồn khi tạo mới; nguồn đã lưu quyết định cách mở lại/tra cứu.
+
+Scheduler mỗi phút có bước truy vấn MoMo đang chờ sau hạn giữ chỗ, giới hạn batch/số lần/thời gian. API hoàn mô phỏng cùng dùng SimulationAccess; duyệt hoàn lặp không đổi ghi chú. [Bàn giao 12 lỗi và bằng chứng](PAYMENT_FIX_HANDOFF.md).

@@ -8,6 +8,8 @@ use Illuminate\Validation\Rule;
 
 class UpdatePatientProfileRequest extends FormRequest
 {
+    use ProfileContactFields;
+
     public function authorize(): bool
     {
         $profile = $this->route('patient_profile');
@@ -32,6 +34,7 @@ class UpdatePatientProfileRequest extends FormRequest
         }
 
         return [
+            ...$this->contactRules(),
             'full_name' => ['sometimes', 'required', 'string', 'max:150'],
             'dob' => ['sometimes', 'required', 'date', 'before_or_equal:today'],
             'gender' => ['sometimes', 'required', Rule::in(['male', 'female', 'other'])],

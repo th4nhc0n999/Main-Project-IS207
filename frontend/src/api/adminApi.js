@@ -26,10 +26,6 @@ const adminApi = {
     return axiosClient.get(`/admin/bookings/${id}`);
   },
 
-  confirmStorePay(bookingId, reason) {
-    return axiosClient.post(`/admin/bookings/${bookingId}/confirm-store-pay`, { reason });
-  },
-
   manualCheckIn(bookingId, reason) {
     return axiosClient.post(`/admin/bookings/${bookingId}/check-in`, { reason });
   },

@@ -126,7 +126,7 @@ export default function DoctorDetailPage() {
             <div className="booking-card-body">
               {groupedDates.length === 0 ? (
                 <p className="text-sm text-slate-500 py-6 text-center">
-                  Hiện tại bác sĩ chưa có ca khám trực tuyến trong 7 ngày tới.
+                  Hiện chưa có ca khám có thể đặt.
                 </p>
               ) : (
                 <>

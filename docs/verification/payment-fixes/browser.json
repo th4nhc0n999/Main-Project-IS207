@@ -1,0 +1,11 @@
+{
+  "PAY_BUG_01": "passed in first browser phase",
+  "PAY_BUG_02": "passed in first browser phase",
+  "PAY_BUG_09": "passed in first browser phase",
+  "simulated_retry_preserves_hold": "passed in first browser phase",
+  "PAY_BUG_12": {
+    "status": "passed",
+    "clock": "controlled server_time hint; 2 seconds elapsed without reopening dialog"
+  },
+  "page_errors": []
+}

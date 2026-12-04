@@ -5,6 +5,7 @@ namespace App\Services\Admin;
 use App\Models\Refund;
 use App\Models\User;
 use App\Services\RefundService;
+use App\Support\SimulationAccess;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -44,10 +45,7 @@ class RefundAdminService
         }
 
         return DB::transaction(function () use ($id, $decision, $admin, $reason) {
-            app(RefundService::class)->transition($id, $decision === 'approve' ? 'approved' : 'rejected', $admin);
-            if ($reason !== null) {
-                DB::table('refunds')->where('id', $id)->update(['reason' => $reason]);
-            }
+            app(RefundService::class)->transition($id, $decision === 'approve' ? 'approved' : 'rejected', $admin, $reason);
 
             return Refund::findOrFail($id);
         });
@@ -59,6 +57,8 @@ class RefundAdminService
      */
     public function processSimulatedSuccess(int $id, User $admin): Refund
     {
+        SimulationAccess::ensureAllowed();
+
         return DB::transaction(function () use ($id, $admin) {
             $service = app(RefundService::class);
             $refund = Refund::findOrFail($id);

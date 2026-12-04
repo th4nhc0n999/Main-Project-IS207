@@ -15,7 +15,8 @@ class PatientProfile extends Model
 
     protected $table = 'patient_profiles';
 
-    protected $hidden = ['identity_card_number', 'health_insurance_code', 'phone', 'guardian_phone'];
+    protected $hidden = ['identity_card_number', 'health_insurance_code', 'phone', 'guardian_phone',
+        'province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'];
 
     protected $fillable = [
         'user_id',
@@ -30,6 +31,7 @@ class PatientProfile extends Model
         'guardian_phone',
         'guardian_relationship',
         'is_default',
+        'province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email',
     ];
 
     protected function casts(): array

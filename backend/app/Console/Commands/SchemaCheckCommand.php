@@ -10,7 +10,7 @@ class SchemaCheckCommand extends Command
 {
     protected $signature = 'medsi:schema-check {--schema= : Path to the baseline SQL file}';
 
-    protected $description = 'Read-only comparison of business tables, columns, unique keys and FK deletion rules with baseline v1.1';
+    protected $description = 'Read-only comparison of business tables, columns, unique keys and FK deletion rules with schema v1.2';
 
     public function handle(): int
     {
@@ -19,7 +19,7 @@ class SchemaCheckCommand extends Command
 
             return self::FAILURE;
         }
-        $path = $this->option('schema') ?: base_path('../docs/medsi_schema_v1.sql');
+        $path = $this->option('schema') ?: base_path('../docs/medsi_schema_v1.2.sql');
         if (! is_file($path) || ! is_readable($path)) {
             $this->error('Baseline SQL is unavailable. Supply --schema=/path/to/medsi_schema_v1.sql.');
 

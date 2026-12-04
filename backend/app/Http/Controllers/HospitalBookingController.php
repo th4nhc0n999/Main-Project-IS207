@@ -11,6 +11,7 @@ use App\Models\Slot;
 use App\Services\AuditLogger;
 use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -169,7 +170,13 @@ class HospitalBookingController extends Controller
                 'ip_address' => $request->ip(),
             ]);
         } catch (InvalidBookingTransitionException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            $slot = $instance->slot;
+            $cutoff = CarbonImmutable::parse($slot->work_date->toDateString().' '.$slot->start_time)->subHours((int) config('medsi.free_cancel_hours', 24));
+            $closed = $request->user()->role === 'patient' && $instance->status === BookingStatus::CONFIRMED && now()->gt($cutoff);
+
+            return response()->json(['message' => $e->getMessage(),
+                'code' => $closed ? 'CANCELLATION_WINDOW_CLOSED' : 'INVALID_BOOKING_TRANSITION',
+                'server_time' => now()->toIso8601String(), 'cancellation_cutoff' => $cutoff->toIso8601String()], 422);
         }
 
         return response()->json([

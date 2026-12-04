@@ -161,7 +161,6 @@ function AdminBookingsContent() {
 
   const handleOverrideAction = async (booking, actionType) => {
     const promptLabels = {
-      store_pay: `Nhập lý do xác nhận đã thu phí tại quầy cho lịch #${booking.code}:`,
       check_in: `Nhập lý do ghi nhận tiếp nhận (check-in) thủ công cho lịch #${booking.code}:`,
       complete: `Nhập lý do xác nhận hoàn thành khám cho lịch #${booking.code}:`,
       cancel: `Nhập lý do hủy lịch #${booking.code}:`,
@@ -173,9 +172,7 @@ function AdminBookingsContent() {
     setFeedback(null)
     try {
       let res
-      if (actionType === "store_pay") {
-        res = await adminApi.confirmStorePay(booking.id, reason)
-      } else if (actionType === "check_in") {
+      if (actionType === "check_in") {
         res = await adminApi.manualCheckIn(booking.id, reason)
       } else if (actionType === "complete") {
         res = await adminApi.manualComplete(booking.id, reason)
@@ -384,6 +381,8 @@ function AdminBookingsContent() {
           </div>
         )}
 
+        <Link to="/admin/operations" className="inline-block text-sm font-semibold text-sage-800 underline">Điều hành và tài khoản bác sĩ</Link>
+
         {/* Top Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
@@ -523,18 +522,6 @@ function AdminBookingsContent() {
 
                             <td className="py-4 px-4 text-right">
                               <div className="flex flex-wrap justify-end gap-1.5">
-                                {b.status === "pending_payment" && b.payment?.method === "store_pay" && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    disabled={isBusy}
-                                    onClick={() => handleOverrideAction(b, "store_pay")}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
-                                  >
-                                    <CreditCard className="w-3.5 h-3.5 mr-1" />
-                                    <span>Thu tại quầy</span>
-                                  </Button>
-                                )}
                                 {b.status === "pending_payment" && b.payment?.method !== "store_pay" && (
                                   <Button
                                     type="button"
