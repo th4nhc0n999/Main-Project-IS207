@@ -156,6 +156,7 @@ function MyBookingsWorkspace() {
   const [editingProfile, setEditingProfile] = useState(null)
   const [deletingProfile, setDeletingProfile] = useState(null)
   const [profileActionMsg, setProfileActionMsg] = useState("")
+  const [profileErrorMsg, setProfileErrorMsg] = useState("")
 
   // Fetch patient profiles
   const loadProfiles = useCallback(async () => {
@@ -177,6 +178,7 @@ function MyBookingsWorkspace() {
 
   const handleOpenCreateProfile = () => {
     if (!canManageProfiles) return
+    setProfileErrorMsg("")
     setEditingProfile(null)
     setProfileModalOpen(true)
   }
@@ -185,9 +187,10 @@ function MyBookingsWorkspace() {
     try {
       setEditingProfile((await fetchEditableProfile(item.id)).data)
       setProfileModalOpen(true)
-    } catch (error) { setProfileActionMsg(error.message) }
+    } catch (error) { setProfileErrorMsg(error.message) }
   }
   const profileSaved = () => {
+    setProfileErrorMsg("")
     setProfileActionMsg('Đã lưu hồ sơ bệnh nhân.')
     loadProfiles()
   }
@@ -195,14 +198,18 @@ function MyBookingsWorkspace() {
   // Delete profile
   const handleConfirmDeleteProfile = async () => {
     if (!deletingProfile) return
+    setProfileErrorMsg("")
+    setProfileActionMsg("")
     try {
-      await apiDeletePatientProfile(deletingProfile.id)
-      setProfileActionMsg(`Đã xóa hồ sơ "${deletingProfile.full_name}" thành công!`)
+      const res = await apiDeletePatientProfile(deletingProfile.id)
+      setProfileActionMsg(res.message || `Đã xóa hồ sơ "${deletingProfile.full_name}" thành công!`)
       setDeletingProfile(null)
       loadProfiles()
-      setTimeout(() => setProfileActionMsg(""), 4000)
+      setTimeout(() => setProfileActionMsg(""), 5000)
     } catch (err) {
-      alert(err.message || "Không thể xóa hồ sơ bệnh nhân này")
+      const errorCode = err.raw?.response?.data?.error_code
+      const msg = errorCode ? `[${errorCode}] ${err.message}` : (err.message || "Không thể xóa hồ sơ bệnh nhân này")
+      setProfileErrorMsg(msg)
       setDeletingProfile(null)
     }
   }
@@ -700,6 +707,22 @@ function MyBookingsWorkspace() {
               </div>
             )}
 
+            {profileErrorMsg && (
+              <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{profileErrorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProfileErrorMsg("")}
+                  className="text-rose-500 hover:text-rose-700 p-0.5"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
               <div>
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">Danh Sách Hồ Sơ Người Đi Khám</h2>
@@ -786,6 +809,25 @@ function MyBookingsWorkspace() {
                             <span className="text-slate-600">Số điện thoại:</span>
                             <span className="font-medium text-slate-800">{p.phone || "Chưa cập nhật"}</span>
                           </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-600">CCCD / Định danh:</span>
+                            <span className="font-medium text-slate-800">{p.identity_card_number || "Chưa cập nhật"}</span>
+                          </div>
+                          {p.health_insurance_code && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-600">Mã BHYT:</span>
+                              <span className="font-medium text-slate-800">{p.health_insurance_code}</span>
+                            </div>
+                          )}
+                          {p.guardian_name && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-600">Người giám hộ:</span>
+                              <span className="font-medium text-slate-800 text-right">
+                                {p.guardian_name}
+                                {p.guardian_phone ? ` (${p.guardian_phone})` : ""}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 

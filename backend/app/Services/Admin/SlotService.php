@@ -16,7 +16,7 @@ class SlotService
 {
     public function list(array $filters = []): Collection
     {
-        $query = Slot::query();
+        $query = Slot::with('specialty');
 
         if (! empty($filters['owner_type'])) {
             $query->where('owner_type', $filters['owner_type']);
