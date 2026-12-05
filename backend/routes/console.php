@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('medsi:process-expiries')->everyMinute()->withoutOverlapping();
+Schedule::command('medsi:ensure-hospital-slots')->everyMinute()->withoutOverlapping();

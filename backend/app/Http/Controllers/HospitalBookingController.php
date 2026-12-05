@@ -11,6 +11,7 @@ use App\Models\Slot;
 use App\Services\AuditLogger;
 use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
+use App\Services\HospitalSlotAvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class HospitalBookingController extends Controller
     public function options(Request $request, int $hospital): JsonResponse
     {
         $record = $this->hospital($hospital);
+        app(HospitalSlotAvailabilityService::class)->ensure($hospital);
         $exams = DB::table('exam_types')->where('hospital_id', $hospital)->whereNull('deleted_at')->orderBy('name')->get();
         $specialtyIds = $exams->pluck('specialty_id')->filter();
         if ($exams->contains('specialty_id', null)) {
@@ -63,6 +65,8 @@ class HospitalBookingController extends Controller
             'specialty_id' => ['nullable', 'integer', 'exists:specialties,id'],
             'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
+        // Also recover immediately after deploy or scheduler downtime.
+        app(HospitalSlotAvailabilityService::class)->ensure($hospital);
         $query = Slot::query()->where('owner_type', 'hospital')->where('owner_id', $hospital)
             ->where('status', 'available')->whereColumn('booked_count', '<', 'capacity')
             ->whereRaw("CONCAT(work_date, ' ', start_time) >= ?", [now()->addDays((int) config('medsi.min_lead_hospital_days'))->format('Y-m-d H:i:s')])

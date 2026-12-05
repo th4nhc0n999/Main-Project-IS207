@@ -9,6 +9,14 @@ return [
     'min_lead_doctor_minutes' => 120,
     'min_lead_hospital_days' => 1,
     'max_advance_days' => 30,
+    'hospital_schedule' => [
+        'enabled' => env('MEDSI_HOSPITAL_ROLLING_SCHEDULE', true),
+        'days' => 7,
+        'shifts' => [
+            ['start_time' => '07:30:00', 'end_time' => '11:30:00', 'capacity' => 50],
+            ['start_time' => '13:00:00', 'end_time' => '16:30:00', 'capacity' => 40],
+        ],
+    ],
     'free_cancel_hours' => 24,
     'late_cancel_refund_percent' => 50,
     'no_show_doctor_after_start_minutes' => 15,

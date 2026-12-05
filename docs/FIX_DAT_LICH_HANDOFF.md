@@ -1,5 +1,26 @@
 # Bàn giao sửa luồng đặt lịch — 05/12/2026
 
+## Bổ sung lịch bệnh viện cuốn chiếu — 05/12/2026
+
+Theo xác nhận của người giao việc, “24/7” là luôn có lịch để đặt trực tuyến, với **ca sáng/chiều mỗi ngày**, không phải khám suốt ngày đêm.
+
+- `HospitalSlotAvailabilityService` bổ sung các ca còn thiếu cho mọi bệnh viện chưa xóa, theo chuyên khoa của dịch vụ khám chưa xóa. Dịch vụ khám tổng quát không gắn chuyên khoa hỗ trợ các chuyên khoa trong danh mục.
+- Mặc định: sáng 07:30–11:30 (50 chỗ), chiều 13:00–16:30 (40 chỗ), cả thứ Bảy/Chủ nhật. Cấu hình ở `medsi.hospital_schedule`; có thể tắt bằng `MEDSI_HOSPITAL_ROLLING_SCHEDULE=false`.
+- Duy trì 7 ngày có thể đặt kế tiếp theo giờ Việt Nam, vẫn tuân thủ đặt trước tối thiểu 24 giờ và giới hạn đặt trước 30 ngày. Nếu giờ bắt đầu ca ngày mai đã cách hiện tại dưới 24 giờ thì ca đó không được hiển thị; sau cutoff của cả hai ca, cửa sổ bắt đầu từ ngày tiếp theo.
+- Scheduler chạy `medsi:ensure-hospital-slots` mỗi phút. API lấy lựa chọn/ca khám cũng bổ sung lịch ngay khi truy cập, giúp phục hồi sau deploy hoặc scheduler gián đoạn. Container hiện có vòng chạy `schedule:run` mỗi phút.
+- Chạy lặp không tạo trùng, không đặt lại số người đã đặt, sức chứa hoặc trạng thái. Ca thủ công trùng khoảng giờ, ca đầy và ca bị khóa được giữ nguyên, không tạo ca khác chồng lên để vượt khóa. Đóng ca bằng trạng thái `blocked`; xóa ca sẽ khiến cơ chế bổ sung tạo lại ca mặc định còn thiếu.
+- Thêm ca tự động có audit AU-19 do system, ghi số lượng và khoảng ngày; chạy lại không có thay đổi thì không ghi audit thêm.
+
+Không có migration mới cho phần này. Sau khi deploy code có thể chạy ngay trong thư mục `backend` trên server:
+
+```bash
+php artisan medsi:ensure-hospital-slots
+```
+
+Không cần chạy lại toàn bộ seeder hoặc import lại database.
+
+Kiểm tra phần bổ sung: 22 bài kiểm thử lịch bệnh viện/phiếu khám và lịch cuốn chiếu đạt 218 assertions; bài kiểm tra bổ sung tại mốc đúng 24 giờ và sau cutoff 1 giây đạt 12 assertions. Pint đạt cho service, command, controller, cấu hình, scheduler và bộ test mới. `schedule:list` nhận diện tác vụ bổ sung lịch mỗi phút. Kiểm thử dùng MySQL `medsi_test` có kiểm tra tên database và rollback, không cập nhật database triển khai.
+
 Nguồn yêu cầu: Fix_Dat_lich.md trong Downloads. Người giao việc chọn **lựa chọn 2: bổ sung lưu toàn bộ trường trên form vào database/API**. Không thay CCCD thành bắt buộc, không gỡ đặt khám bệnh viện/trả tại cơ sở và không đổi quyền tiếp nhận tại phòng khám tư.
 
 ## Đối soát tám việc
