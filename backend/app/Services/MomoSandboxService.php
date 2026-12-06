@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -284,11 +285,22 @@ class MomoSandboxService
             $response = Http::asJson()->acceptJson()->connectTimeout(min(10, $timeout))->timeout($timeout)
                 ->withOptions(['allow_redirects' => false])->post(self::ENDPOINT.$action, $body);
         } catch (ConnectionException) {
+            Log::warning('MoMo Sandbox connection failed', ['action' => $action]);
             abort(503, 'Chưa nhận được phản hồi MoMo. Giữ giao dịch chờ và truy vấn lại, không tạo khoản thu mới.');
         }
-        abort_unless($response->successful() && is_array($response->json()), 502, 'MoMo chưa trả kết quả hợp lệ. Cần truy vấn lại giao dịch.');
 
-        return $response->json();
+        $data = $response->json();
+        if (! $response->successful() || ! is_array($data)) {
+            Log::warning('MoMo Sandbox returned an invalid response', [
+                'action' => $action,
+                'http_status' => $response->status(),
+                'result_code' => filter_var($data['resultCode'] ?? null, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE),
+                'has_json_payload' => is_array($data),
+            ]);
+            abort(502, 'MoMo chưa trả kết quả hợp lệ. Cần truy vấn lại giao dịch.');
+        }
+
+        return $data;
     }
 
     private function metadata(object $row): array
