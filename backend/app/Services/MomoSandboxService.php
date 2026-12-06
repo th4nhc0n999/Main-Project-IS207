@@ -291,7 +291,14 @@ class MomoSandboxService
 
         $data = $response->json();
         if (! $response->successful() || ! is_array($data)) {
+            $contentType = trim(Str::before($response->header('Content-Type'), ';'));
+            $cloudflareRay = $response->header('CF-Ray');
+            $server = strtolower(trim(Str::before($response->header('Server'), '/')));
             Log::warning('MoMo Sandbox returned an invalid response', [
+                'response_server' => in_array($server, ['nginx', 'openresty', 'cloudflare', 'cloudfront', 'akamai'], true) ? $server : null,
+                'content_type' => preg_match('~^[a-z0-9.+-]+/[a-z0-9.+-]+$~iD', $contentType) ? $contentType : null,
+                'cloudflare_challenge' => $response->header('cf-mitigated') === 'challenge',
+                'cloudflare_ray' => preg_match('/^[a-f0-9]{16,32}-[A-Z]{3}$/D', $cloudflareRay) ? $cloudflareRay : null,
                 'action' => $action,
                 'http_status' => $response->status(),
                 'result_code' => filter_var($data['resultCode'] ?? null, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE),
