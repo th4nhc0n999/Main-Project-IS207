@@ -123,9 +123,20 @@ class PaymentBugRegressionTest extends TestCase
     public function test_02_adult_phone_is_optional_but_bad_phone_and_missing_guardian_are_rejected(): void
     {
         $this->booking();
-        $fields = ['full_name' => 'Adult payment fixture', 'dob' => '1990-01-01', 'gender' => 'other', 'relationship' => 'Bản thân', 'consent_agreed' => true];
-        $this->postJson('/api/patient-profiles', $fields + ['phone' => null])->assertCreated();
-        $this->postJson('/api/patient-profiles', $fields + ['phone' => 'bad-number'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $fields = [
+            'full_name' => 'Adult payment fixture',
+            'dob' => '1990-01-01',
+            'gender' => 'other',
+            'province' => 'Thành phố Hồ Chí Minh',
+            'district' => 'Quận 1',
+            'ward' => 'Phường Bến Nghé',
+            'ethnicity' => 'Kinh',
+            'relationship' => 'Bản thân',
+            'consent_agreed' => true,
+        ];
+        $cccdExtra = ['identity_card_issue_place' => 'Cục Cảnh sát QLHC về TTXH', 'identity_card_expiry_date' => '2035-01-01'];
+        $this->postJson('/api/patient-profiles', $fields + $cccdExtra + ['identity_card_number' => '079090123456', 'phone' => null])->assertCreated();
+        $this->postJson('/api/patient-profiles', $fields + $cccdExtra + ['identity_card_number' => '079090123457', 'phone' => 'bad-number'])->assertUnprocessable()->assertJsonValidationErrors('phone');
         $fields['dob'] = '2020-01-01';
         $this->postJson('/api/patient-profiles', $fields)->assertUnprocessable()->assertJsonValidationErrors(['guardian_name', 'guardian_phone', 'guardian_relationship']);
     }

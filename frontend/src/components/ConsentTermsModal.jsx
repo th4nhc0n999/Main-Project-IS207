@@ -118,6 +118,19 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
               diện hợp pháp theo quy định pháp luật. Mọi trách nhiệm phát sinh từ việc kê khai sai
               lệch hoặc chưa được ủy quyền thuộc về Người dùng.
             </p>
+            <p>
+              <strong>3.4</strong> Khi khởi tạo và cập nhật Hồ sơ người bệnh, Người dùng phải cung
+              cấp đầy đủ các thông tin định danh và thông tin hành chính bắt buộc tương ứng theo từng
+              độ tuổi: (i) mọi hồ sơ đều phải khai báo chính xác địa chỉ hành chính ba cấp (Tỉnh/Thành
+              phố, Quận/Huyện, Phường/Xã) và dân tộc để phục vụ tiếp nhận tại cơ sở y tế; (ii) người
+              bệnh từ đủ 14 tuổi trở lên bắt buộc phải cung cấp đầy đủ thông tin CMND/CCCD/Định danh
+              cá nhân gồm số định danh, nơi cấp và ngày hết hạn theo quy định của Luật Căn cước 2023
+              (trường hợp chủ động kê khai số CCCD cho người dưới 14 tuổi cũng cần điền đủ nơi cấp và
+              ngày hết hạn để đối chiếu); (iii) người bệnh chưa đủ 18 tuổi bắt buộc phải có thông tin
+              của người giám hộ hoặc người đại diện hợp pháp (họ tên, số điện thoại liên hệ và mối
+              quan hệ với người bệnh) theo quy định của Luật Khám bệnh, chữa bệnh 2023 và Bộ luật Dân
+              sự 2015.
+            </p>
           </section>
 
           <section className="space-y-2">
@@ -130,7 +143,7 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
             </p>
             <p>
               <strong>4.2</strong> Kê khai sai sự thật về độ tuổi của người đi khám hoặc thông tin
-              người giám hộ đối với người chưa đủ 16 tuổi.
+              người giám hộ đối với người chưa đủ 18 tuổi.
             </p>
             <p>
               <strong>4.3</strong> Lợi dụng chức năng đặt lịch để đặt lịch ảo, gây cản trở hoạt động
@@ -170,11 +183,14 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
               </p>
               <p className="pl-4">
                 <strong>(i)</strong> <em>Dữ liệu cá nhân cơ bản:</em> Họ và tên, ngày sinh, giới tính,
-                mối quan hệ với chủ tài khoản; cùng các thông tin tùy chọn do Người dùng chủ động bổ
-                sung như số điện thoại liên hệ, số CMND/CCCD, mã thẻ bảo hiểm y tế (BHYT), địa chỉ
-                thư điện tử, dân tộc, nghề nghiệp và địa chỉ cư trú. Việc để trống số CMND/CCCD hoặc
-                mã thẻ BHYT không cản trở quyền đặt lịch khám dịch vụ; cơ sở y tế sẽ thực hiện đối
-                chiếu giấy tờ bản chính khi tiếp nhận trực tiếp.
+                mối quan hệ với chủ tài khoản, địa chỉ hành chính ba cấp (Tỉnh/Thành phố, Quận/Huyện,
+                Phường/Xã), dân tộc, cùng thông tin CMND/CCCD/Định danh cá nhân (số định danh, nơi cấp
+                và ngày hết hạn — bắt buộc đối với người từ đủ 14 tuổi trở lên theo quy định của Luật
+                Căn cước 2023); và các thông tin tùy chọn do Người dùng chủ động bổ sung như số điện
+                thoại liên hệ, địa chỉ cụ thể, nghề nghiệp, mã thẻ bảo hiểm y tế (BHYT) và địa chỉ
+                thư điện tử. Việc để trống mã thẻ BHYT (hoặc thông tin CMND/CCCD đối với người dưới 14
+                tuổi) không cản trở quyền đặt lịch khám dịch vụ; cơ sở y tế sẽ thực hiện đối chiếu
+                giấy tờ bản chính khi tiếp nhận trực tiếp.
               </p>
               <p className="pl-4">
                 <strong>(ii)</strong> <em>Dữ liệu cá nhân nhạy cảm và dữ liệu hoạt động:</em> Thông
@@ -185,14 +201,18 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
               </p>
             </div>
             <p>
-              <strong>5.3 Bảo vệ dữ liệu cá nhân của trẻ em (người dưới 16 tuổi):</strong> Khi Người
-              dùng lập Hồ sơ người bệnh cho người chưa đủ 16 tuổi, Người dùng phải cung cấp thông tin
-              người giám hộ gồm họ tên, số điện thoại liên hệ và mối quan hệ với trẻ để phục vụ xác
-              nhận lịch hẹn và liên hệ khi cần thiết. Việc thực hiện các quyền của chủ thể dữ liệu đối
-              với trẻ em do cha, mẹ hoặc người giám hộ thực hiện theo quy định của Luật Khám bệnh,
-              chữa bệnh và pháp luật về bảo vệ dữ liệu cá nhân. Nền tảng MedSi chỉ tiếp nhận thông tin
-              liên hệ trên môi trường mạng và không thay thế thủ tục kiểm tra giấy tờ nhân thân hợp
-              lệ tại cơ sở y tế khi tiếp đón trực tiếp.
+              <strong>
+                5.3 Bảo vệ dữ liệu cá nhân của người chưa thành niên (dưới 18 tuổi) và trẻ em:
+              </strong>{' '}
+              Khi Người dùng lập Hồ sơ người bệnh cho người chưa đủ 18 tuổi, Người dùng phải cung cấp
+              thông tin người giám hộ hoặc người đại diện gồm họ tên, số điện thoại liên hệ và mối
+              quan hệ với người bệnh để phục vụ xác nhận lịch hẹn và liên hệ khi cần thiết. Việc thực
+              hiện các quyền của người bệnh chưa thành niên và quyền của chủ thể dữ liệu đối với trẻ em
+              (dưới 16 tuổi) được thực hiện thông qua cha, mẹ hoặc người đại diện hợp pháp theo quy
+              định của Luật Khám bệnh, chữa bệnh 2023, Bộ luật Dân sự 2015 và pháp luật về bảo vệ dữ
+              liệu cá nhân. Nền tảng MedSi chỉ tiếp nhận thông tin liên hệ trên môi trường mạng và
+              không thay thế thủ tục kiểm tra giấy tờ nhân thân hợp lệ tại cơ sở y tế khi tiếp đón
+              trực tiếp.
             </p>
             <p>
               <strong>5.4 Tiếp nhận, chia sẻ và chuyển giao dữ liệu:</strong> Chúng Tôi không mua bán

@@ -8,6 +8,7 @@ use App\Models\PatientConsent;
 use App\Models\PatientProfile;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -17,13 +18,12 @@ class PatientProfileService
     public function __construct(private AuditLogger $auditLogger) {}
 
     /**
-     * Các trạng thái lịch khám đang xử lý hoặc giữ chỗ, ngăn không cho xóa hồ sơ (mã lỗi EX-PRF-06)
+     * Các trạng thái lịch khám đang chờ thanh toán, chờ duyệt hoặc đã xác nhận, ngăn không cho xóa hồ sơ (mã lỗi EX-PRF-06)
      */
     protected const BLOCKING_BOOKING_STATUSES = [
         'pending_payment',
         'pending_approval',
         'confirmed',
-        'checked_in',
     ];
 
     /**
@@ -33,6 +33,18 @@ class PatientProfileService
     {
         return $user->patientProfiles()
             ->orderByDesc('is_default')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * Danh sách hồ sơ đã xóa mềm (lưu trữ) của người dùng
+     */
+    public function listArchivedProfiles(User $user): Collection
+    {
+        return PatientProfile::onlyTrashed()
+            ->where('user_id', $user->id)
+            ->orderByDesc('deleted_at')
             ->orderByDesc('id')
             ->get();
     }
@@ -61,20 +73,32 @@ class PatientProfileService
                 $isDefault = true;
             }
 
-            $profile = $user->patientProfiles()->create([
-                'full_name' => $data['full_name'],
-                'dob' => $data['dob'],
-                'gender' => $data['gender'],
-                'phone' => $data['phone'] ?? null,
-                'relationship' => $data['relationship'],
-                'identity_card_number' => $data['identity_card_number'] ?? null,
-                'health_insurance_code' => $data['health_insurance_code'] ?? null,
-                'guardian_name' => $data['guardian_name'] ?? null,
-                'guardian_phone' => $data['guardian_phone'] ?? null,
-                'guardian_relationship' => $data['guardian_relationship'] ?? null,
-                'is_default' => $isDefault,
-                ...array_intersect_key($data, array_flip(['province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'])),
-            ]);
+            try {
+                $profile = $user->patientProfiles()->create([
+                    'full_name' => $data['full_name'],
+                    'dob' => $data['dob'],
+                    'gender' => $data['gender'],
+                    'phone' => $data['phone'] ?? null,
+                    'relationship' => $data['relationship'],
+                    'identity_card_number' => $data['identity_card_number'] ?? null,
+                    'health_insurance_code' => $data['health_insurance_code'] ?? null,
+                    'guardian_name' => $data['guardian_name'] ?? null,
+                    'guardian_phone' => $data['guardian_phone'] ?? null,
+                    'guardian_relationship' => $data['guardian_relationship'] ?? null,
+                    'is_default' => $isDefault,
+                    ...array_intersect_key($data, array_flip([
+                        'province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email',
+                        'identity_card_issue_place', 'identity_card_expiry_date',
+                    ])),
+                ]);
+            } catch (UniqueConstraintViolationException $exception) {
+                $this->handleProfileUniqueViolation(
+                    $exception,
+                    $user->id,
+                    $data['identity_card_number'] ?? null,
+                    true
+                );
+            }
 
             // Ghi nhận bằng chứng đồng ý điều khoản
             $consent = PatientConsent::create([
@@ -113,7 +137,17 @@ class PatientProfileService
                     ->update(['is_default' => false]);
             }
 
-            $profile->update($data);
+            try {
+                $profile->update($data);
+            } catch (UniqueConstraintViolationException $exception) {
+                $this->handleProfileUniqueViolation(
+                    $exception,
+                    (int) $profile->user_id,
+                    $data['identity_card_number'] ?? $profile->identity_card_number,
+                    false,
+                    (int) $profile->id
+                );
+            }
             $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user, [
                 'profile_id' => $profile->id,
                 'updated_fields' => array_keys($data),
@@ -141,7 +175,7 @@ class PatientProfileService
 
             if ($hasActiveBooking) {
                 throw new ProfileDeletionBlockedException(
-                    'Hồ sơ đang có lịch khám chờ xử lý, không thể xóa.',
+                    'Không thể xóa hồ sơ vì đang có lịch khám chờ thanh toán, chờ duyệt hoặc đã xác nhận. Vui lòng hoàn tất hoặc hủy lịch trước khi xóa.',
                     'EX-PRF-06'
                 );
             }
@@ -213,5 +247,40 @@ class PatientProfileService
     public function makePatientSnapshot(PatientProfile $profile): array
     {
         return $profile->makePatientSnapshot();
+    }
+
+    /**
+     * Chuyển đổi lỗi trùng unique CCCD thành ValidationException (422) thân thiện theo hướng A.
+     */
+    private function handleProfileUniqueViolation(
+        UniqueConstraintViolationException $exception,
+        int $userId,
+        ?string $cccd,
+        bool $isCreate,
+        ?int $ignoreId = null
+    ): never {
+        $message = $exception->getMessage();
+        if (! str_contains($message, 'uq_profile_user_cccd') && ! str_contains($message, 'identity_card_number')) {
+            throw $exception;
+        }
+
+        $normalized = trim((string) ($cccd ?? ''));
+        $isArchived = $normalized !== '' && PatientProfile::onlyTrashed()
+            ->where('user_id', $userId)
+            ->when($ignoreId, fn ($query, $id) => $query->where('id', '<>', $id))
+            ->where('identity_card_number', $normalized)
+            ->exists();
+
+        if ($isArchived) {
+            throw ValidationException::withMessages([
+                'identity_card_number' => $isCreate
+                    ? 'Số CCCD/Định danh này đang thuộc một hồ sơ đã lưu trữ. Vui lòng khôi phục hồ sơ cũ trong mục "Hồ sơ đã lưu trữ" thay vì tạo mới.'
+                    : 'Số CCCD/Định danh này đang thuộc một hồ sơ đã lưu trữ. Vui lòng khôi phục hồ sơ cũ trong mục "Hồ sơ đã lưu trữ" thay vì dùng lại số này.',
+            ]);
+        }
+
+        throw ValidationException::withMessages([
+            'identity_card_number' => 'Số CCCD/Định danh này đã tồn tại trong danh sách hồ sơ của bạn.',
+        ]);
     }
 }

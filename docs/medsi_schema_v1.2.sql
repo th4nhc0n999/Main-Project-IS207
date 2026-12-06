@@ -59,6 +59,8 @@ CREATE TABLE `patient_profiles` (
   `ethnicity` varchar(100) DEFAULT NULL,
   `occupation` varchar(150) DEFAULT NULL,
   `email` varchar(254) DEFAULT NULL,
+  `identity_card_issue_place` varchar(200) DEFAULT NULL,
+  `identity_card_expiry_date` date DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_profile_user_cccd` (`user_id`, `identity_card_number`),
   KEY `ix_profile_user` (`user_id`, `deleted_at`),

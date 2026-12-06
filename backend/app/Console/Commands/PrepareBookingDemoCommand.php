@@ -46,6 +46,10 @@ class PrepareBookingDemoCommand extends Command
                 $profile = $patient->patientProfiles()->where('full_name', 'Bệnh nhân mẫu demo đặt lịch')->first();
                 $profile ??= app(PatientProfileService::class)->createProfile($patient, [
                     'full_name' => 'Bệnh nhân mẫu demo đặt lịch', 'dob' => '1990-01-01', 'gender' => 'other',
+                    'province' => 'Thành phố Hồ Chí Minh', 'district' => 'Quận 1', 'ward' => 'Phường Bến Nghé', 'ethnicity' => 'Kinh',
+                    'identity_card_number' => sprintf('079090%06d', $patient->id),
+                    'identity_card_issue_place' => 'Cục Cảnh sát QLHC về TTXH',
+                    'identity_card_expiry_date' => now()->addYears(10)->format('Y-m-d'),
                     'relationship' => 'Bản thân', 'consent_agreed' => true,
                 ], '127.0.0.1', 'MedSi synthetic demo command');
                 $slot = $this->availableSlot($doctor, $start);

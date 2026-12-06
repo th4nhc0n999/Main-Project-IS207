@@ -15,7 +15,8 @@ class PatientProfile extends Model
 
     protected $table = 'patient_profiles';
 
-    protected $hidden = ['identity_card_number', 'health_insurance_code', 'phone', 'guardian_phone',
+    protected $hidden = ['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date',
+        'health_insurance_code', 'phone', 'guardian_phone',
         'province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'];
 
     protected $fillable = [
@@ -26,6 +27,8 @@ class PatientProfile extends Model
         'phone',
         'relationship',
         'identity_card_number',
+        'identity_card_issue_place',
+        'identity_card_expiry_date',
         'health_insurance_code',
         'guardian_name',
         'guardian_phone',
@@ -38,6 +41,7 @@ class PatientProfile extends Model
     {
         return [
             'dob' => 'date',
+            'identity_card_expiry_date' => 'date',
             'is_default' => 'boolean',
             'deleted_at' => 'datetime',
         ];

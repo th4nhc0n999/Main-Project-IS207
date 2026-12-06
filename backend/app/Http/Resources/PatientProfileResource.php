@@ -14,8 +14,9 @@ class PatientProfileResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isOwnerForEdit = ($request->user()?->id === $this->user_id) &&
-            ($request->query('mode') === 'edit' || $request->boolean('for_edit'));
+        $isOwnerForEdit = $this->deleted_at === null
+            && ($request->user()?->id === $this->user_id)
+            && ($request->query('mode') === 'edit' || $request->boolean('for_edit'));
 
         return [
             'id' => $this->id,
@@ -35,9 +36,12 @@ class PatientProfileResource extends JsonResource
                 'province' => $this->province, 'district' => $this->district, 'ward' => $this->ward,
                 'address' => $this->address, 'ethnicity' => $this->ethnicity,
                 'occupation' => $this->occupation, 'email' => $this->email,
+                'identity_card_issue_place' => $this->identity_card_issue_place,
+                'identity_card_expiry_date' => $this->identity_card_expiry_date?->format('Y-m-d'),
             ] : []),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            ...($this->deleted_at ? ['deleted_at' => $this->deleted_at->toIso8601String()] : []),
         ];
     }
 }
