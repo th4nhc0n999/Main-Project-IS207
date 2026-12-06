@@ -84,6 +84,9 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
         })
         setTx({ ...result, method })
         if (result.status === 'failed') setIssue('Không tạo được giao dịch thanh toán. Bạn có thể thử lại hoặc đổi phương thức trong hạn giữ chỗ ban đầu.')
+        if (!code && !simulate && method === 'momo' && result.checkout?.payUrl) {
+          window.location.assign(result.checkout.payUrl)
+        }
       } else if (action === 'query') {
         const { data: result } = await paymentApi.queryMomo(code)
         if (result.status === 'pending') setNotice('MoMo chưa có kết quả cuối cùng.')
@@ -136,7 +139,7 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
                     <input type="radio" name="method" value={value} checked={method===value} onChange={() => {choose(value);setIssue('');setNotice('')}}/>
                   </label>)}</div>
               </fieldset>
-              <button disabled={busy || !method} onClick={() => act('start')}>{canChooseMomoSimulation ? 'Tạo giao dịch MoMo Sandbox' : 'Tiếp tục thanh toán'}</button>
+              <button disabled={busy || !method} onClick={() => act('start')}>Tiếp tục thanh toán</button>
               {canChooseMomoSimulation && <button disabled={busy} className="secondary-action" onClick={() => act('start-simulation')}>Dùng mô phỏng</button>}
             </>}
             {code && <p>Phương thức: <strong>{counter ? 'Tại cơ sở' : methods.find(m => m.id === method)?.name}</strong></p>}
