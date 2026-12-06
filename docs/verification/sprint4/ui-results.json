@@ -1,0 +1,14 @@
+{
+  "E01": {
+    "status": "passed",
+    "booking_id": 1
+  },
+  "activation": "passed",
+  "E02": {
+    "status": "passed",
+    "booking_id": 2
+  },
+  "nearby_results": 4,
+  "E18": "passed",
+  "page_errors": []
+}

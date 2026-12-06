@@ -30,7 +30,7 @@ class BookingAdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Lấy danh sách lịch hẹn thành công.',
-            'data'    => $bookings,
+            'data' => $bookings,
         ]);
     }
 
@@ -45,7 +45,7 @@ class BookingAdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Lấy chi tiết lịch hẹn thành công.',
-            'data'    => $booking,
+            'data' => $booking,
         ]);
     }
 
@@ -56,8 +56,8 @@ class BookingAdminController extends Controller
     public function updateStatus(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'status' => 'required|string|in:confirmed,rejected,cancelled,completed',
-            'note'   => 'nullable|string|max:255',
+            'status' => 'required|string|in:confirmed,rejected,cancelled,checked_in,completed,no_show',
+            'note' => 'required|string|max:255',
         ]);
 
         try {
@@ -70,13 +70,13 @@ class BookingAdminController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Cập nhật trạng thái lịch hẹn thành công.',
-                'data'    => $booking,
+                'data' => $booking,
             ]);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
-                'data'    => null,
+                'data' => null,
             ], 422);
         }
     }
@@ -92,7 +92,7 @@ class BookingAdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Lấy thống kê dashboard thành công.',
-            'data'    => $stats,
+            'data' => $stats,
         ]);
     }
 }

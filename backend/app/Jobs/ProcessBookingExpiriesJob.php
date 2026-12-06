@@ -2,12 +2,12 @@
 
 namespace App\Jobs;
 
-use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
+use App\Services\ReconcileMomoPayments;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -16,24 +16,23 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Throwable;
 
 class ProcessBookingExpiriesJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct()
-    {
-    }
+    public function __construct() {}
 
     public function handle(BookingStateMachine $stateMachine, AuditLogger $auditLogger): array
     {
+        $momoQueries = app(ReconcileMomoPayments::class)->run();
         $expiredHoldsCount = $this->processExpiredHolds($stateMachine, $auditLogger);
         $expiredApprovalsCount = $this->processExpiredApprovals($stateMachine, $auditLogger);
         $noShowEligibleCount = $this->processNoShowEligibility($auditLogger);
 
         return [
+            'momo_queries' => $momoQueries,
             'expired_holds' => $expiredHoldsCount,
             'expired_approvals' => $expiredApprovalsCount,
             'no_show_eligible' => $noShowEligibleCount,
@@ -85,15 +84,6 @@ class ProcessBookingExpiriesJob implements ShouldQueue
                     ['reason' => 'Hết hạn giữ chỗ 15 phút']
                 );
 
-                $auditLogger->log(
-                    AuditEvent::AU_13,
-                    'booking',
-                    (int) $candidate->id,
-                    'system',
-                    ['event' => 'T03', 'from' => 'pending_payment', 'to' => 'expired'],
-                    'Hết hạn giữ chỗ 15 phút'
-                );
-
                 $count++;
             } catch (Throwable $e) {
                 // Log and continue to keep job idempotent and resilient
@@ -115,6 +105,7 @@ class ProcessBookingExpiriesJob implements ShouldQueue
 
         $candidates = Booking::query()
             ->where('status', BookingStatus::PENDING_APPROVAL->value)
+            ->where('booking_type', 'doctor')
             ->whereNotNull('approval_expires_at')
             ->where('approval_expires_at', '<=', $now)
             ->get();
@@ -128,59 +119,6 @@ class ProcessBookingExpiriesJob implements ShouldQueue
                     'system',
                     ['reason' => 'Bác sĩ không duyệt lịch trong vòng 30 phút']
                 );
-
-                $auditLogger->log(
-                    AuditEvent::AU_13,
-                    'booking',
-                    (int) $candidate->id,
-                    'system',
-                    ['event' => 'T07', 'from' => 'pending_approval', 'to' => 'expired'],
-                    'Hết hạn duyệt 30 phút'
-                );
-
-                // Auto-create refund request if not already created (PAY_POLICY row 6)
-                $payment = DB::table('payments')->where('booking_id', $candidate->id)->first();
-                if ($payment && ! DB::table('refunds')->where('booking_id', $candidate->id)->exists()) {
-                    $refundAmount = (int) $payment->received_amount;
-                    $examFeeRefunded = (int) ($payment->exam_fee - $payment->discount_amount);
-                    $serviceFeeRefunded = (int) $payment->service_fee;
-
-                    // Ensure sum constraint
-                    if ($examFeeRefunded + $serviceFeeRefunded !== $refundAmount) {
-                        $examFeeRefunded = $refundAmount - $serviceFeeRefunded;
-                    }
-
-                    $refundId = DB::table('refunds')->insertGetId([
-                        'payment_id' => $payment->id,
-                        'booking_id' => $candidate->id,
-                        'amount' => $refundAmount,
-                        'exam_fee_refunded' => $examFeeRefunded,
-                        'service_fee_refunded' => $serviceFeeRefunded,
-                        'policy_case' => 'T07_expired',
-                        'reason' => 'Bác sĩ không duyệt lịch trong 30 phút (T07)',
-                        'status' => 'requested',
-                        'refund_ref' => 'RF'.now()->format('ymd').Str::upper(Str::random(8)),
-                        'requested_by' => null,
-                        'approved_by' => null,
-                        'requested_at' => now(),
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-
-                    $auditLogger->log(
-                        AuditEvent::AU_18,
-                        'refund',
-                        $refundId,
-                        'system',
-                        [
-                            'booking_id' => $candidate->id,
-                            'amount' => $refundAmount,
-                            'policy_case' => 'T07_expired',
-                            'status' => 'requested',
-                        ],
-                        'Tự động tạo yêu cầu hoàn tiền do hết hạn duyệt'
-                    );
-                }
 
                 $count++;
             } catch (Throwable $e) {
@@ -218,35 +156,27 @@ class ProcessBookingExpiriesJob implements ShouldQueue
                 ? CarbonImmutable::parse($candidate->work_date.' '.$candidate->start_time)->addMinutes($doctorAfterStart)
                 : CarbonImmutable::parse($candidate->work_date.' '.$candidate->end_time)->addMinutes($hospitalAfterEnd);
 
-            if ($now->gte($threshold)) {
-                // Ensure idempotent logging so we don't spam audit logs
-                $alreadyLogged = DB::table('audit_logs')
-                    ->where('action', 'NO_SHOW_ELIGIBLE')
-                    ->where('entity_type', 'booking')
-                    ->where('entity_id', $candidate->id)
-                    ->exists();
-
-                if (! $alreadyLogged) {
-                    $auditLogger->log(
-                        'NO_SHOW_ELIGIBLE',
-                        'booking',
-                        (int) $candidate->id,
-                        'system',
-                        [
-                            'booking_id' => $candidate->id,
-                            'booking_type' => $candidate->booking_type,
-                            'threshold' => $threshold->toIso8601String(),
-                            'eligible_at' => $now->toIso8601String(),
-                        ],
-                        'Lịch đủ điều kiện xác nhận vắng mặt (No-Show)'
-                    );
-                }
-
-                $count++;
+            if ($now->lt($threshold)) {
+                continue;
             }
+            $count += DB::transaction(function () use ($candidate, $threshold, $now, $auditLogger): int {
+                DB::table('slots')->where('id', $candidate->slot_id)->lockForUpdate()->first();
+                $booking = Booking::query()->lockForUpdate()->find($candidate->id);
+                if (! $booking || $booking->status !== BookingStatus::CONFIRMED
+                    || ! DB::table('tickets')->where('booking_id', $booking->id)->where('status', 'issued')->exists()
+                    || DB::table('audit_logs')->where('action', 'NO_SHOW_ELIGIBLE')
+                        ->where('entity_type', 'booking')->where('entity_id', $booking->id)->exists()) {
+                    return 0;
+                }
+                $auditLogger->log('NO_SHOW_ELIGIBLE', 'booking', $booking->id, 'system', [
+                    'booking_id' => $booking->id, 'booking_type' => $booking->booking_type,
+                    'threshold' => $threshold->toIso8601String(), 'eligible_at' => $now->toIso8601String(),
+                ], 'Lịch đủ điều kiện xác nhận vắng mặt (No-Show)');
+
+                return 1;
+            }, 5);
         }
 
         return $count;
     }
 }
-

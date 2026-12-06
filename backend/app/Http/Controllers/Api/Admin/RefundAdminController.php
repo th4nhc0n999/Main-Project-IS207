@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\Admin\RefundAdminService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class RefundAdminController extends Controller
@@ -53,7 +56,7 @@ class RefundAdminController extends Controller
     {
         $request->validate([
             'decision' => ['required', 'string', 'in:approve,reject'],
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         try {
@@ -70,13 +73,7 @@ class RefundAdminController extends Controller
                 'data' => $refund,
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
-
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-                'data' => null,
-            ], $status);
+            return $this->failure($e);
         }
     }
 
@@ -98,14 +95,23 @@ class RefundAdminController extends Controller
                 'data' => $refund,
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
-
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-                'data' => null,
-            ], $status);
+            return $this->failure($e);
         }
     }
-}
 
+    private function failure(Throwable $error): JsonResponse
+    {
+        $status = match (true) {
+            $error instanceof ModelNotFoundException => 404,
+            $error instanceof HttpExceptionInterface => $error->getStatusCode(),
+            $error instanceof \InvalidArgumentException, $error instanceof ValidationException => 422,
+            default => 500,
+        };
+        if ($status === 500) {
+            report($error);
+        }
+
+        return response()->json(['success' => false, 'data' => null,
+            'message' => $status === 500 ? 'Không thể xử lý yêu cầu hoàn tiền.' : $error->getMessage()], $status);
+    }
+}

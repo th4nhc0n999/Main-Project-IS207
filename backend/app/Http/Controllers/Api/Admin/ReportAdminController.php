@@ -19,6 +19,7 @@ class ReportAdminController extends Controller
      */
     public function bookingStatus(Request $request): JsonResponse
     {
+        $request->validate(['from_date' => ['nullable', 'date_format:Y-m-d'], 'to_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from_date']]);
         $data = $this->reportService->getBookingStatusReport(
             $request->query('from_date'),
             $request->query('to_date')
@@ -73,8 +74,12 @@ class ReportAdminController extends Controller
      */
     public function topBooked(Request $request): JsonResponse
     {
-        $limit = $request->query('limit') ? (int) $request->query('limit') : 5;
-        $data = $this->reportService->getTopBookedReport($limit);
+        $limit = max(1, min((int) $request->query('limit', 5), 50));
+        $data = $this->reportService->getTopBookedReport(
+            $limit,
+            $request->query('from_date'),
+            $request->query('to_date')
+        );
 
         return response()->json([
             'success' => true,
@@ -83,4 +88,3 @@ class ReportAdminController extends Controller
         ]);
     }
 }
-

@@ -9,6 +9,7 @@ if (env('APP_ENV') === 'local') {
 }
 
 return [
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
     /*
     |--------------------------------------------------------------------------
     | Phí dịch vụ thanh toán
@@ -41,5 +42,7 @@ return [
         'secret_key' => env('MOMO_SECRET_KEY', $localMomo['secret_key'] ?? null),
         'ipn_url' => env('MOMO_IPN_URL'),
         'redirect_url' => env('MOMO_REDIRECT_URL'),
+        'reconcile' => ['max_attempts' => 8, 'interval_seconds' => 60, 'window_hours' => 24,
+            'batch_size' => 10, 'timeout_seconds' => 4],
     ],
 ];

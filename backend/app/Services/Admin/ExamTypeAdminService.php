@@ -44,7 +44,7 @@ class ExamTypeAdminService
 
         // Chặn xóa nếu đang có lịch đặt khám theo loại khám này chưa hoàn tất
         $hasActiveBookings = Booking::where('exam_type_id', $examType->id)
-            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed'])
+            ->whereIn('status', ['pending_payment', 'pending_approval', 'confirmed', 'checked_in'])
             ->exists();
 
         if ($hasActiveBookings) {
@@ -55,4 +55,3 @@ class ExamTypeAdminService
         $examType->delete();
     }
 }
-

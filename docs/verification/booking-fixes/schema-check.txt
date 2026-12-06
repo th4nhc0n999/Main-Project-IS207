@@ -1,0 +1,15 @@
+﻿users: 12 columns
+patient_profiles: 23 columns
+patient_consents: 11 columns
+specialties: 9 columns
+hospitals: 12 columns
+doctors: 17 columns
+exam_types: 8 columns
+slots: 12 columns
+bookings: 25 columns
+payments: 13 columns
+payment_transactions: 10 columns
+refunds: 16 columns
+tickets: 13 columns
+audit_logs: 10 columns
+14 tables checked; 0 differences. CHECK definitions require the MySQL migration constraints and booking-type service validation.

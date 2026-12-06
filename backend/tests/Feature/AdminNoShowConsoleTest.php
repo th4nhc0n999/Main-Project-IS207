@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\RefundStatus;
+use App\Enums\TicketStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Doctor;
@@ -11,23 +13,26 @@ use App\Models\Refund;
 use App\Models\Slot;
 use App\Models\Ticket;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AdminNoShowConsoleTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected User $admin;
+
     protected User $patient;
 
     protected function setUp(): void
     {
         parent::setUp();
-        config(['database.default' => 'sqlite']);
-        config(['database.connections.sqlite.database' => database_path('database.sqlite')]);
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());
 
-        $this->artisan('migrate:fresh --database=sqlite --force');
         $this->seed(DatabaseSeeder::class);
 
         $this->admin = User::where('role', 'admin')->first();
@@ -50,7 +55,7 @@ class AdminNoShowConsoleTest extends TestCase
         );
 
         // Lấy slot quá khứ id = 1 từ Seeder
-        $pastSlot = Slot::find(1);
+        $pastSlot = Slot::where('work_date', '<', today())->firstOrFail();
 
         // Tạo 1 booking confirmed cho slot này
         $booking = Booking::create([
@@ -101,7 +106,7 @@ class AdminNoShowConsoleTest extends TestCase
 
         // Kiểm tra ticket chuyển thành expired
         $ticket->refresh();
-        $this->assertEquals('expired', $ticket->status instanceof \App\Enums\TicketStatus ? $ticket->status->value : (string) $ticket->status);
+        $this->assertEquals('expired', $ticket->status instanceof TicketStatus ? $ticket->status->value : (string) $ticket->status);
 
         // Kiểm tra không có refund tự động nào được tạo (hoàn 0đ theo dòng 12)
         $this->assertEquals(0, Refund::where('booking_id', $booking->id)->count());
@@ -122,7 +127,7 @@ class AdminNoShowConsoleTest extends TestCase
         // Kiểm tra đã tạo yêu cầu hoàn tiền đặc biệt
         $complaintRefund = Refund::where('booking_id', $booking->id)->first();
         $this->assertNotNull($complaintRefund);
-        $this->assertEquals('approved', $complaintRefund->status instanceof \App\Enums\RefundStatus ? $complaintRefund->status->value : (string) $complaintRefund->status);
+        $this->assertEquals('approved', $complaintRefund->status instanceof RefundStatus ? $complaintRefund->status->value : (string) $complaintRefund->status);
         $this->assertEquals(200000, (int) $complaintRefund->amount);
     }
 }

@@ -14,16 +14,16 @@ class MomoSandboxService
 
     public const METHODS = ['momo' => 'captureWallet', 'atm' => 'payWithATM', 'credit_card' => 'payWithCC'];
 
-    public function assertConfigured(): void
+    private const FAILURE_CODES = [98, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1017, 1026, 4001, 4002, 4100];
+
+    public function assertConfigured(bool $existing = false): void
     {
         abort_unless(
-            app()->environment(['local', 'testing']) || config('payment.demo_gateway.enabled'),
+            $existing || app()->environment(['local', 'testing']) || config('payment.demo_gateway.enabled'),
             403,
             'MoMo sandbox chỉ dùng trong môi trường thử nghiệm.'
         );
-        foreach (['partner_code', 'access_key', 'secret_key'] as $key) {
-            abort_if(blank(config('payment.momo.'.$key)), 503, 'Laravel chưa nhận đủ thông tin đối tác MoMo Sandbox.');
-        }
+        $this->assertCredentials();
         if ($this->localCheckout()) {
             return;
         }
@@ -34,6 +34,20 @@ class MomoSandboxService
         }
     }
 
+    private function assertCredentials(): void
+    {
+        foreach (['partner_code', 'access_key', 'secret_key'] as $key) {
+            abort_if(blank(config('payment.momo.'.$key)), 503, 'Laravel chưa nhận đủ thông tin đối tác MoMo Sandbox.');
+        }
+    }
+
+    public static function isMomo(object $transaction): bool
+    {
+        $meta = json_decode($transaction->raw_payload ?? '{}', true) ?: [];
+
+        return str_starts_with($transaction->transaction_code, 'MOMO-') || ($meta['provider'] ?? '') === 'momo_sandbox';
+    }
+
     private function localCheckout(): bool
     {
         return app()->environment('local') && blank(config('payment.momo.ipn_url'))
@@ -42,7 +56,7 @@ class MomoSandboxService
 
     public function checkout(object $transaction, string $method, string $email, string $description, int $bookingId, ?string $origin): array
     {
-        $this->assertConfigured();
+        $this->assertConfigured(true);
         $max = $method === 'credit_card' ? 10000000 : 50000000;
         if ($transaction->amount < 1000 || $transaction->amount > $max) {
             throw ValidationException::withMessages(['amount' => 'Số tiền ngoài hạn mức của phương thức MoMo.']);
@@ -69,10 +83,8 @@ class MomoSandboxService
             return $this->checkoutData($state['meta']);
         }
         $code = $transaction->transaction_code;
-        $localOrigin = in_array($origin, ['http://localhost:5173', 'http://127.0.0.1:5173'], true)
-            ? $origin : 'http://localhost:5173';
         $baseRedirect = $this->localCheckout()
-            ? ($localOrigin.'/payment')
+            ? ($this->localFrontend($origin).'/payment')
             : (string) config('payment.momo.redirect_url');
         $separator = str_contains($baseRedirect, '?') ? '&' : '?';
         $redirectUrl = "{$baseRedirect}{$separator}booking_id={$bookingId}&from=momo";
@@ -111,17 +123,23 @@ class MomoSandboxService
             $meta = $this->metadata($row);
             $meta['create_result_code'] = (int) $data['resultCode'];
             $meta['checkout'] = $links;
+            $meta['create_failed'] = in_array((int) $data['resultCode'], self::FAILURE_CODES, true);
             $this->saveMetadata($row->id, $meta);
 
             return $meta;
         });
+
+        if ($meta['create_failed']) {
+            $payment = DB::table('payments')->find($transaction->payment_id);
+            app(PaymentGatewayService::class)->callback($payment->booking_id, $code, (int) $transaction->amount, 'failed');
+        }
 
         return $this->checkoutData($meta);
     }
 
     public function ipn(array $data, PaymentGatewayService $gateway): void
     {
-        $this->assertConfigured();
+        $this->assertCredentials();
         abort_if($this->localCheckout(), 403, 'Khi chạy local, dùng chức năng kiểm tra kết quả từ MoMo.');
         $expected = $this->sign($data, ['amount', 'extraData', 'message', 'orderId', 'orderInfo',
             'orderType', 'partnerCode', 'payType', 'requestId', 'responseTime', 'resultCode', 'transId']);
@@ -131,15 +149,15 @@ class MomoSandboxService
         $this->recordResult($transaction, $data, $gateway);
     }
 
-    public function refresh(object $transaction, PaymentGatewayService $gateway): object
+    public function refresh(object $transaction, PaymentGatewayService $gateway, bool $automatic = false): object
     {
-        $this->assertConfigured();
         $transaction = $this->find($transaction->transaction_code);
+        $this->assertCredentials();
         $requestId = (string) Str::uuid();
         $body = ['partnerCode' => config('payment.momo.partner_code'), 'orderId' => $transaction->transaction_code,
             'requestId' => $requestId, 'lang' => 'vi'];
         $body['signature'] = $this->sign($body, ['orderId', 'partnerCode', 'requestId']);
-        $data = $this->post('query', $body);
+        $data = $this->post('query', $body, $automatic ? (int) config('payment.momo.reconcile.timeout_seconds', 4) : 35);
         $this->assertIdentity($data, $transaction, $requestId);
         // Query responses are received directly over verified HTTPS, not from a browser redirect.
         $this->recordResult($transaction, $data, $gateway);
@@ -152,30 +170,67 @@ class MomoSandboxService
         $result = (int) $data['resultCode'];
         // autoCapture=true: 9000 is accepted for the one-step flow per MoMo result-code documentation.
         $status = in_array($result, [0, 9000], true) ? 'success'
-            : (in_array($result, [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1017, 1026, 4001, 4002, 4100], true) ? 'failed' : null);
-        if ($status === null) {
-            return; // Pending, unknown, query-not-found and infrastructure errors never mean failed payment.
+            : (in_array($result, self::FAILURE_CODES, true) ? 'failed' : null);
+        $receipt = $data['transId'] ?? null;
+        $validReceipt = $receipt !== null && ctype_digit((string) $receipt) && (int) $receipt > 0;
+        $payment = DB::table('payments')->find($transaction->payment_id);
+        if ($status === 'success' && ! $validReceipt) {
+            $gateway->flagConflict($payment->booking_id, $transaction->transaction_code,
+                ['incoming_status' => 'success', 'resultCode' => $result]);
+
+            return;
         }
-        if ($status === 'success') {
-            abort_unless(isset($data['transId']) && ctype_digit((string) $data['transId'])
-                && (int) $data['transId'] > 0, 422, 'Thiếu mã xác nhận thu tiền từ MoMo.');
-        }
-        DB::transaction(function () use ($transaction, $data, $gateway, $status) {
-            $payment = DB::table('payments')->find($transaction->payment_id);
-            // Gateway acquires the common slot -> booking -> payment -> transaction locks first.
-            $gateway->callback((int) $payment->booking_id, $transaction->transaction_code,
-                (int) $transaction->amount, $status);
+        DB::transaction(function () use ($transaction, $data, $gateway, $status, $payment) {
+            // Common lock order also protects receipt identity against concurrent IPN/query.
+            $reference = DB::table('bookings')->find($payment->booking_id);
+            DB::table('slots')->where('id', $reference->slot_id)->lockForUpdate()->first();
+            DB::table('bookings')->where('id', $reference->id)->lockForUpdate()->first();
+            DB::table('payments')->where('id', $payment->id)->lockForUpdate()->first();
             $row = DB::table('payment_transactions')->where('id', $transaction->id)->lockForUpdate()->first();
             $meta = $this->metadata($row);
-            if (isset($meta['result']['transId'], $data['transId'])) {
-                abort_unless((string) $meta['result']['transId'] === (string) $data['transId'],
-                    422, 'Mã giao dịch MoMo thay đổi, cần đối soát.');
+            $previousReceipt = $meta['collection_trans_id'] ?? (($row->status === 'success') ? ($meta['result']['transId'] ?? null) : null);
+            if ($status === 'success' && $previousReceipt && (string) $previousReceipt !== (string) $data['transId']) {
+                $gateway->flagConflict($payment->booking_id, $row->transaction_code,
+                    ['incoming_status' => 'success', 'resultCode' => (int) $data['resultCode'], 'transId' => (string) $data['transId']]);
+
+                return;
             }
-            if (! isset($meta['result'])) {
-                $meta['result'] = array_intersect_key($data, array_flip(['transId', 'resultCode', 'responseTime']));
-                $this->saveMetadata($row->id, $meta);
+            if ($status !== null) {
+                $gateway->callback($payment->booking_id, $row->transaction_code, (int) $row->amount, $status);
+                $row = DB::table('payment_transactions')->find($row->id);
+                $meta = $this->metadata($row);
             }
+            $observation = array_intersect_key($data, array_flip(['transId', 'resultCode', 'responseTime']));
+            $meta['last_observation'] = $observation;
+            if ($status === 'success') {
+                if (isset($meta['result']) && ($meta['result']['resultCode'] ?? 0) !== 0) {
+                    $meta['previous_result'] ??= $meta['result'];
+                }
+                $meta['result'] = $observation;
+                $meta['collection_trans_id'] = (string) $data['transId'];
+            } elseif ($row->status !== 'success' && $status === 'failed') {
+                $meta['result'] = $observation;
+            }
+            if ($status === null && ! in_array((int) $data['resultCode'], [1000, 7000, 7002], true)) {
+                $meta['reconciliation'] = ['status' => 'needs_review', 'resultCode' => (int) $data['resultCode'], 'detected_at' => now()->toIso8601String()];
+            }
+            $this->saveMetadata($row->id, $meta);
         });
+    }
+
+    private function localFrontend(?string $origin): string
+    {
+        $configured = rtrim((string) config('payment.frontend_url', 'http://localhost:5173'), '/');
+        $allowed = array_map(fn ($value) => rtrim($value, '/'), array_filter(config('cors.allowed_origins', [])));
+        $allowed[] = $configured;
+        $candidate = $origin && in_array(rtrim($origin, '/'), $allowed, true) ? rtrim($origin, '/') : $configured;
+        $parts = parse_url($candidate);
+        abort_unless($parts && in_array($parts['scheme'] ?? '', ['http', 'https'], true)
+            && in_array($parts['host'] ?? '', ['localhost', '127.0.0.1', '[::1]'], true)
+            && empty($parts['user']) && empty($parts['pass']) && empty($parts['query']) && empty($parts['fragment'])
+            && empty($parts['path']), 503, 'Cần cấu hình đúng FRONTEND_URL local được cho phép.');
+
+        return $candidate;
     }
 
     private function find(string $code): object
@@ -209,10 +264,10 @@ class MomoSandboxService
         return hash_hmac('sha256', implode('&', $parts), config('payment.momo.secret_key'));
     }
 
-    private function post(string $action, array $body): array
+    private function post(string $action, array $body, int $timeout = 35): array
     {
         try {
-            $response = Http::asJson()->acceptJson()->connectTimeout(10)->timeout(35)
+            $response = Http::asJson()->acceptJson()->connectTimeout(min(10, $timeout))->timeout($timeout)
                 ->withOptions(['allow_redirects' => false])->post(self::ENDPOINT.$action, $body);
         } catch (ConnectionException) {
             abort(503, 'Chưa nhận được phản hồi MoMo. Giữ giao dịch chờ và truy vấn lại, không tạo khoản thu mới.');
@@ -238,6 +293,7 @@ class MomoSandboxService
     {
         return ['provider' => 'momo_sandbox', 'simulation' => false, 'sandbox' => true,
             'checkout' => $meta['checkout'] ?? [], 'gateway_result_code' => $meta['create_result_code'] ?? null,
-            'needs_query' => empty($meta['checkout'])];
+            'needs_query' => empty($meta['checkout']) && empty($meta['create_failed']),
+            ...(! empty($meta['create_failed']) ? ['status' => 'failed'] : [])];
     }
 }

@@ -34,6 +34,8 @@ class HospitalBookingTicketTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These fixtures exercise manually published shifts, independently of automatic scheduling.
+        config(['medsi.hospital_schedule.enabled' => false]);
         $this->assertSame('mysql', DB::connection()->getDriverName());
         $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName(), 'Use a dedicated migrated MySQL test database.');
         DB::beginTransaction();

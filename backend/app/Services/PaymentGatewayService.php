@@ -7,6 +7,7 @@ use App\Enums\BookingEvent;
 use App\Models\Booking;
 use App\Models\Slot;
 use App\Models\User;
+use App\Support\SimulationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,11 +25,6 @@ class PaymentGatewayService
             if (! in_array($method, ['atm', 'credit_card', 'qr_pay', 'momo'], true)) {
                 $this->invalid('Phương thức thanh toán không hợp lệ.');
             }
-            $momo = array_key_exists($method, MomoSandboxService::METHODS);
-            if ($momo && ((int) $payment->total_amount < 1000
-                || (int) $payment->total_amount > ($method === 'credit_card' ? 10000000 : 50000000))) {
-                $this->invalid('Số tiền ngoài hạn mức của phương thức MoMo.');
-            }
             if ($booking->status->value !== 'pending_payment' || (int) $payment->received_amount > 0
                 || ! $booking->hold_expires_at || now()->gte($booking->hold_expires_at)) {
                 $this->invalid('Lịch không còn được phép bắt đầu thanh toán.');
@@ -42,10 +38,19 @@ class PaymentGatewayService
 
                 $pending->hold_expires_at = $booking->hold_expires_at->toIso8601String();
                 $pending->booking_code = $booking->code;
+
                 return $pending;
             }
             if ($payment->method === 'store_pay') {
                 $this->invalid('Không đổi giao dịch tại quầy sang trực tuyến.');
+            }
+            SimulationAccess::ensureAllowed();
+            $momo = array_key_exists($method, MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled');
+            if ($momo) {
+                app(MomoSandboxService::class)->assertConfigured();
+                if ((int) $payment->total_amount < 1000 || (int) $payment->total_amount > ($method === 'credit_card' ? 10000000 : 50000000)) {
+                    $this->invalid('Số tiền ngoài hạn mức của phương thức MoMo.');
+                }
             }
             DB::table('payments')->where('id', $payment->id)->update([
                 'method' => $method, 'status' => 'pending', 'updated_at' => now(),
@@ -54,13 +59,15 @@ class PaymentGatewayService
                 'payment_id' => $payment->id, 'transaction_code' => ($momo ? 'MOMO-' : 'SIM-').Str::uuid(),
                 'amount' => $payment->total_amount, 'status' => 'pending',
                 'source' => 'gateway',
-                'raw_payload' => $momo ? json_encode(['provider' => 'momo_sandbox', 'request_type' => MomoSandboxService::METHODS[$method]]) : null,
+                'raw_payload' => json_encode(['provider' => $momo ? 'momo_sandbox' : 'simulator', 'method' => $method,
+                    ...($momo ? ['request_type' => MomoSandboxService::METHODS[$method]] : [])]),
                 'received_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
 
             $transaction = DB::table('payment_transactions')->find($id);
             $transaction->hold_expires_at = $booking->hold_expires_at->toIso8601String();
             $transaction->booking_code = $booking->code;
+
             return $transaction;
         });
     }
@@ -82,8 +89,12 @@ class PaymentGatewayService
                 || (int) $transaction->amount !== $amount || $transaction->source !== $source)) {
                 $this->invalid('Mã giao dịch đã thuộc một khoản thanh toán khác.');
             }
-            if ($transaction && $transaction->status !== 'pending') {
-                // Terminal callback is immutable, even if a later message disagrees.
+            if ($transaction && ($transaction->status === 'success' || ($transaction->status === 'failed' && $status === 'failed'))) {
+                if ($transaction->status === 'success' && $status === 'failed') {
+                    $this->recordConflict($transaction, ['incoming_status' => $status]);
+                }
+                // A confirmed receipt is never reversed by an error/cancellation. A
+                // verified late receipt may, however, supersede a previous failure.
                 $this->machine->apply($booking, BookingEvent::T15, 'gateway', ['transaction_code' => $code]);
 
                 return $transaction;
@@ -95,6 +106,11 @@ class PaymentGatewayService
             }
             $withinHold = $deadline && now()->lt($deadline);
             $values = ['status' => $status, 'received_at' => now(), 'updated_at' => now()];
+            if ($transaction && $transaction->status === 'failed' && $status === 'success') {
+                $meta = json_decode($transaction->raw_payload ?? '{}', true) ?: [];
+                $meta['verified_recovery'] = ['previous_status' => 'failed', 'confirmed_at' => now()->toIso8601String()];
+                $values['raw_payload'] = json_encode($meta, JSON_THROW_ON_ERROR);
+            }
             if ($transaction) {
                 DB::table('payment_transactions')->where('id', $transaction->id)->update($values);
                 $id = $transaction->id;
@@ -139,6 +155,51 @@ class PaymentGatewayService
 
             return DB::table('payment_transactions')->find($id);
         });
+    }
+
+    public function flagConflict(int $bookingId, string $code, array $details): object
+    {
+        return DB::transaction(function () use ($bookingId, $code, $details) {
+            [, $payment] = $this->lock($bookingId);
+            $transaction = DB::table('payment_transactions')->where('payment_id', $payment->id)->where('transaction_code', $code)->lockForUpdate()->first();
+            abort_unless($transaction, 404);
+            $this->recordConflict($transaction, $details);
+
+            return DB::table('payment_transactions')->find($transaction->id);
+        });
+    }
+
+    public function cancelSimulation(string $code, User $actor): object
+    {
+        $transaction = DB::table('payment_transactions')->where('transaction_code', $code)->first();
+        abort_unless($transaction && $transaction->source === 'gateway' && str_starts_with($code, 'SIM-'), 404);
+        $payment = DB::table('payments')->find($transaction->payment_id);
+
+        return DB::transaction(function () use ($code, $actor, $payment) {
+            [$booking] = $this->lock($payment->booking_id);
+            $this->authorize($booking, $actor);
+            $current = DB::table('payment_transactions')->where('transaction_code', $code)->lockForUpdate()->first();
+            if ($current->status !== 'pending') {
+                return $current;
+            }
+
+            return $this->callback($booking->id, $code, (int) $current->amount, 'failed');
+        });
+    }
+
+    private function recordConflict(object $transaction, array $details): void
+    {
+        $details = array_intersect_key($details, array_flip(['incoming_status', 'resultCode', 'transId']));
+        $fingerprint = hash('sha256', json_encode($details, JSON_THROW_ON_ERROR));
+        $meta = json_decode($transaction->raw_payload ?? '{}', true) ?: [];
+        if (($meta['reconciliation']['fingerprint'] ?? '') === $fingerprint) {
+            return;
+        }
+        $meta['reconciliation'] = ['status' => 'needs_review', 'fingerprint' => $fingerprint,
+            'details' => $details, 'detected_at' => now()->toIso8601String()];
+        DB::table('payment_transactions')->where('id', $transaction->id)->update(['raw_payload' => json_encode($meta, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+        app(AuditLogger::class)->log('PAYMENT_RESULT_CONFLICT', 'payment_transaction', $transaction->id, 'gateway',
+            ['transaction_code' => $transaction->transaction_code, 'recorded_status' => $transaction->status, ...$details]);
     }
 
     private function lock(int $bookingId): array

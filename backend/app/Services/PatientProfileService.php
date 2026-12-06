@@ -2,17 +2,20 @@
 
 namespace App\Services;
 
+use App\Enums\AuditEvent;
 use App\Exceptions\Profile\ProfileDeletionBlockedException;
 use App\Models\PatientConsent;
 use App\Models\PatientProfile;
 use App\Models\User;
-use App\Support\DataMasker;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class PatientProfileService
 {
+    public function __construct(private AuditLogger $auditLogger) {}
+
     /**
      * Các trạng thái lịch khám đang xử lý hoặc giữ chỗ, ngăn không cho xóa hồ sơ (mã lỗi EX-PRF-06)
      */
@@ -40,6 +43,7 @@ class PatientProfileService
     public function createProfile(User $user, array $data, string $ip, ?string $userAgent): PatientProfile
     {
         return DB::transaction(function () use ($user, $data, $ip, $userAgent) {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $maxProfiles = (int) config('medsi.max_profiles_per_user', 10);
             $currentCount = $user->patientProfiles()->count();
 
@@ -69,10 +73,11 @@ class PatientProfileService
                 'guardian_phone' => $data['guardian_phone'] ?? null,
                 'guardian_relationship' => $data['guardian_relationship'] ?? null,
                 'is_default' => $isDefault,
+                ...array_intersect_key($data, array_flip(['province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'])),
             ]);
 
             // Ghi nhận bằng chứng đồng ý điều khoản
-            PatientConsent::create([
+            $consent = PatientConsent::create([
                 'user_id' => $user->id,
                 'patient_profile_id' => $profile->id,
                 'policy_version' => config('medsi.policy_version', 'v1.0'),
@@ -81,6 +86,15 @@ class PatientProfileService
                 'ip_address' => $ip,
                 'user_agent' => $userAgent,
             ]);
+
+            $this->auditLogger->log(AuditEvent::AU_06, 'patient_profile', $profile->id, $user, [
+                'profile_id' => $profile->id,
+                'relationship' => $profile->relationship,
+                'is_default' => (bool) $profile->is_default,
+                'has_guardian' => $profile->guardian_name !== null,
+            ]);
+            $this->auditLogger->log(AuditEvent::AU_09, 'patient_consent', $consent->id, $user,
+                ['profile_id' => $profile->id, 'policy_version' => $consent->policy_version, 'is_agreed' => true], null, $ip);
 
             return $profile;
         });
@@ -92,13 +106,19 @@ class PatientProfileService
     public function updateProfile(PatientProfile $profile, array $data): PatientProfile
     {
         return DB::transaction(function () use ($profile, $data) {
-            if (!empty($data['is_default'])) {
+            User::query()->whereKey($profile->user_id)->lockForUpdate()->firstOrFail();
+            if (! empty($data['is_default'])) {
                 PatientProfile::where('user_id', $profile->user_id)
                     ->where('id', '<>', $profile->id)
                     ->update(['is_default' => false]);
             }
 
             $profile->update($data);
+            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, auth()->user() ?? $profile->user, [
+                'profile_id' => $profile->id,
+                'updated_fields' => array_keys($data),
+            ]);
+
             return $profile->fresh();
         });
     }
@@ -109,9 +129,11 @@ class PatientProfileService
      * 2. Đã từng có lịch sử khám -> Xóa mềm (soft delete)
      * 3. Chưa từng đặt lịch -> Xóa cứng (hard delete), giữ nguyên consent và audit logs
      */
-    public function deleteProfile(PatientProfile $profile): array
+    public function deleteProfile(PatientProfile $profile, User $actor): array
     {
-        return DB::transaction(function () use ($profile) {
+        return DB::transaction(function () use ($profile, $actor) {
+            $profile = PatientProfile::query()->lockForUpdate()->findOrFail($profile->id);
+
             // 1. Kiểm tra lịch khám đang chờ
             $hasActiveBooking = $profile->bookings()
                 ->whereIn('status', self::BLOCKING_BOOKING_STATUSES)
@@ -124,25 +146,23 @@ class PatientProfileService
                 );
             }
 
-            // 2. Kiểm tra lịch sử khám
-            $hasBookingHistory = $profile->bookings()->exists();
-
-            if ($hasBookingHistory) {
-                $profile->delete();
-
-                return [
-                    'action' => 'soft_deleted',
-                    'message' => 'Đã xóa hồ sơ thành công! Dữ liệu lịch sử khám trước đây vẫn được lưu trữ bảo mật theo quy định y tế.',
-                ];
+            // Hồ sơ có lịch sử khám được xóa mềm. Consent được giữ lại cả khi xóa cứng.
+            $archive = $profile->bookings()->exists();
+            $deleted = $archive ? $profile->delete() : $profile->forceDelete();
+            if (! $deleted) {
+                throw new RuntimeException('Không thể xóa hồ sơ bệnh nhân.');
             }
 
-            // 3. Chưa từng đặt lịch khám: Xóa hoàn toàn
-            // Bản ghi consent không có foreign key cứng nên vẫn được bảo lưu đối soát
-            $profile->forceDelete();
+            $this->auditLogger->log(AuditEvent::AU_08, 'patient_profile', $profile->id, $actor, [
+                'profile_id' => $profile->id,
+                'action_type' => $archive ? 'archive' : 'delete',
+            ]);
 
             return [
-                'action' => 'hard_deleted',
-                'message' => 'Đã xóa hồ sơ thành công!',
+                'action' => $archive ? 'soft_deleted' : 'hard_deleted',
+                'message' => $archive
+                    ? 'Đã xóa hồ sơ thành công! Dữ liệu lịch sử khám trước đây vẫn được lưu trữ bảo mật theo quy định y tế.'
+                    : 'Đã xóa hồ sơ thành công!',
             ];
         });
     }
@@ -152,12 +172,19 @@ class PatientProfileService
      */
     public function restoreProfile(int $id, User $user): PatientProfile
     {
-        $profile = PatientProfile::onlyTrashed()
-            ->where('user_id', $user->id)
-            ->findOrFail($id);
+        return DB::transaction(function () use ($id, $user) {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($user->patientProfiles()->count() >= (int) config('medsi.max_profiles_per_user', 10)) {
+                throw ValidationException::withMessages(['profile_limit' => 'Đã đạt giới hạn hồ sơ đang dùng.']);
+            }
+            $profile = PatientProfile::onlyTrashed()->where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+            $profile->is_default = ! $user->patientProfiles()->where('is_default', true)->exists();
+            $profile->restore();
+            $profile->save();
+            $this->auditLogger->log(AuditEvent::AU_07, 'patient_profile', $profile->id, $user, ['action_type' => 'restore']);
 
-        $profile->restore();
-        return $profile;
+            return $profile;
+        });
     }
 
     /**
@@ -171,8 +198,13 @@ class PatientProfileService
             ->latest('id')
             ->firstOrFail();
 
-        $consent->update(['revoked_at' => now()]);
-        return $consent;
+        return DB::transaction(function () use ($consent, $profile, $user) {
+            $consent->update(['revoked_at' => now()]);
+            $this->auditLogger->log(AuditEvent::AU_09, 'patient_consent', $consent->id, $user,
+                ['profile_id' => $profile->id, 'policy_version' => $consent->policy_version, 'is_agreed' => false]);
+
+            return $consent;
+        });
     }
 
     /**

@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Profile;
 
+use App\Models\PatientProfile;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StorePatientProfileRequest extends FormRequest
 {
+    use ProfileContactFields;
+
     public const ALLOWED_RELATIONSHIPS = [
         'Bản thân',
         'Cha',
@@ -20,7 +23,7 @@ class StorePatientProfileRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return auth()->check();
+        return $this->user()?->can('create', PatientProfile::class) ?? false;
     }
 
     public function rules(): array
@@ -38,6 +41,7 @@ class StorePatientProfileRequest extends FormRequest
         }
 
         return [
+            ...$this->contactRules(),
             'full_name' => ['required', 'string', 'max:150'],
             'dob' => ['required', 'date', 'before_or_equal:today'],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
@@ -54,7 +58,7 @@ class StorePatientProfileRequest extends FormRequest
             'health_insurance_code' => ['nullable', 'string', 'max:20'],
             'is_default' => ['nullable', 'boolean'],
 
-            // Người giám hộ bắt buộc khi tuổi dưới ngưỡng cấu hình (mặc định 16 tuổi theo Luật Trẻ em 2016)
+            // Người giám hộ bắt buộc khi tuổi dưới ngưỡng cấu hình (mặc định 16 tuổi theo baseline)
             'guardian_name' => [
                 Rule::requiredIf($isChild),
                 'nullable',

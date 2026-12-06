@@ -29,7 +29,7 @@ export default function LoginPage() {
       }
       const back = state?.returnTo
       const target = typeof back === 'string' && back.startsWith('/') && !back.startsWith('//') ? back : '/'
-      navigate(result.user.role === 'admin' ? '/admin/bookings' : target, { replace:true })
+      navigate(result.user.status === 'pending' ? '/change-password' : result.user.role === 'admin' ? '/admin/bookings' : result.user.role === 'doctor' ? '/doctor/appointments' : target, { replace:true })
     } catch {
       setError('Chưa thể kết nối. Vui lòng thử lại.')
     } finally {

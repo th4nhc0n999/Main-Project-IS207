@@ -2,13 +2,9 @@
 
 namespace App\Services\Admin;
 
-use App\Enums\BookingStatus;
 use App\Models\Booking;
-use App\Models\Doctor;
 use App\Models\Payment;
 use App\Models\Refund;
-use App\Models\Specialty;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ReportAdminService
@@ -30,7 +26,7 @@ class ReportAdminService
             'no_show' => 'Vắng mặt không đến',
         ];
 
-        $query = Booking::query();
+        $query = DB::table('bookings');
 
         if ($fromDate) {
             $query->whereDate('created_at', '>=', $fromDate);
@@ -44,11 +40,11 @@ class ReportAdminService
             ->pluck('total', 'status')
             ->toArray();
 
-        $totalBookings = array_sum($rawCounts);
+        $totalBookings = (int) array_sum($rawCounts);
 
         $details = [];
         foreach ($allStatuses as $statusKey => $statusLabel) {
-            $count = $rawCounts[$statusKey] ?? 0;
+            $count = (int) ($rawCounts[$statusKey] ?? 0);
             $percent = $totalBookings > 0 ? round(($count / $totalBookings) * 100, 2) : 0;
 
             $details[] = [
@@ -80,7 +76,7 @@ class ReportAdminService
             $paymentQuery->whereDate('paid_at', '<=', $toDate);
         }
 
-        $grossRevenue = (float) $paymentQuery->sum('received_amount');
+        $grossRevenue = (int) $paymentQuery->sum('received_amount');
         $totalPaidCount = (int) $paymentQuery->count();
 
         // 2. Tổng tiền hoàn thành công
@@ -92,7 +88,7 @@ class ReportAdminService
             $refundQuery->whereDate('processed_at', '<=', $toDate);
         }
 
-        $totalRefunded = (float) $refundQuery->sum('amount');
+        $totalRefunded = (int) $refundQuery->sum('amount');
         $totalRefundCount = (int) $refundQuery->count();
 
         // 3. Doanh thu ròng
@@ -152,10 +148,12 @@ class ReportAdminService
     /**
      * Báo cáo 4: Top Bác sĩ & Chuyên khoa được đặt nhiều nhất (RPT-ADM-04)
      */
-    public function getTopBookedReport(int $limit = 5): array
+    public function getTopBookedReport(int $limit = 5, ?string $fromDate = null, ?string $toDate = null): array
     {
         // 1. Top Bác sĩ
         $topDoctors = Booking::whereNotNull('doctor_id')
+            ->when($fromDate, fn ($q) => $q->whereDate('created_at', '>=', $fromDate))
+            ->when($toDate, fn ($q) => $q->whereDate('created_at', '<=', $toDate))
             ->select('doctor_id', DB::raw('COUNT(*) as booking_count'))
             ->groupBy('doctor_id')
             ->orderByDesc('booking_count')
@@ -174,6 +172,8 @@ class ReportAdminService
 
         // 2. Top Chuyên khoa (thông qua slot.specialty_id)
         $topSpecialties = DB::table('bookings')
+            ->when($fromDate, fn ($q) => $q->whereDate('bookings.created_at', '>=', $fromDate))
+            ->when($toDate, fn ($q) => $q->whereDate('bookings.created_at', '<=', $toDate))
             ->join('slots', 'bookings.slot_id', '=', 'slots.id')
             ->join('specialties', 'slots.specialty_id', '=', 'specialties.id')
             ->select('specialties.id', 'specialties.name', 'specialties.code', DB::raw('COUNT(bookings.id) as booking_count'))
@@ -196,4 +196,3 @@ class ReportAdminService
         ];
     }
 }
-

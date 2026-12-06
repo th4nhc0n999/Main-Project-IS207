@@ -31,7 +31,7 @@ class AdminDoctorController extends Controller
         $admin = $request->user();
 
         return DB::transaction(function () use ($validated, $admin, $auditLogger) {
-            $doctor = DB::table('doctors')->where('id', $validated['doctor_id'])->lockForUpdate()->first();
+            $doctor = DB::table('doctors')->where('id', $validated['doctor_id'])->whereNull('deleted_at')->lockForUpdate()->first();
 
             if (! $doctor) {
                 return response()->json(['message' => 'Không tìm thấy hồ sơ bác sĩ.'], Response::HTTP_NOT_FOUND);
@@ -68,6 +68,8 @@ class AdminDoctorController extends Controller
                 $admin,
                 [
                     'doctor_id' => $doctor->id,
+                    'target_user_id' => $user->id,
+                    'action' => 'create_doctor_account',
                     'user_id' => $user->id,
                     'email' => $user->email,
                     'status' => 'pending',
@@ -88,4 +90,3 @@ class AdminDoctorController extends Controller
         });
     }
 }
-

@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Exceptions\Booking\InvalidBookingTransitionException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Services\Admin\AdminDemoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class AdminDemoController extends Controller
@@ -40,7 +43,9 @@ class AdminDemoController extends Controller
                 ],
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof HttpExceptionInterface
+                ? $e->getStatusCode()
+                : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException || $e instanceof InvalidBookingTransitionException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
@@ -58,7 +63,7 @@ class AdminDemoController extends Controller
     {
         $request->validate([
             'decision' => ['required', 'string', 'in:approve,reject'],
-            'reason' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:255'],
         ]);
 
         $booking = Booking::findOrFail($id);
@@ -81,7 +86,9 @@ class AdminDemoController extends Controller
                 ],
             ]);
         } catch (Throwable $e) {
-            $status = $e instanceof \InvalidArgumentException ? 422 : 500;
+            $status = $e instanceof HttpExceptionInterface
+                ? $e->getStatusCode()
+                : ($e instanceof \InvalidArgumentException || $e instanceof ValidationException || $e instanceof InvalidBookingTransitionException ? 422 : 500);
 
             return response()->json([
                 'success' => false,
@@ -91,4 +98,3 @@ class AdminDemoController extends Controller
         }
     }
 }
-

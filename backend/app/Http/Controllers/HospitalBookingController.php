@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AuditEvent;
 use App\Enums\BookingEvent;
 use App\Enums\BookingStatus;
+use App\Exceptions\Booking\InvalidBookingTransitionException;
 use App\Models\Booking;
 use App\Models\Slot;
+use App\Services\AuditLogger;
 use App\Services\BookingReadService;
 use App\Services\BookingStateMachine;
+use App\Services\HospitalSlotAvailabilityService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +38,7 @@ class HospitalBookingController extends Controller
     public function options(Request $request, int $hospital): JsonResponse
     {
         $record = $this->hospital($hospital);
+        app(HospitalSlotAvailabilityService::class)->ensure($hospital);
         $exams = DB::table('exam_types')->where('hospital_id', $hospital)->whereNull('deleted_at')->orderBy('name')->get();
         $specialtyIds = $exams->pluck('specialty_id')->filter();
         if ($exams->contains('specialty_id', null)) {
@@ -59,6 +65,8 @@ class HospitalBookingController extends Controller
             'specialty_id' => ['nullable', 'integer', 'exists:specialties,id'],
             'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
+        // Also recover immediately after deploy or scheduler downtime.
+        app(HospitalSlotAvailabilityService::class)->ensure($hospital);
         $query = Slot::query()->where('owner_type', 'hospital')->where('owner_id', $hospital)
             ->where('status', 'available')->whereColumn('booked_count', '<', 'capacity')
             ->whereRaw("CONCAT(work_date, ' ', start_time) >= ?", [now()->addDays((int) config('medsi.min_lead_hospital_days'))->format('Y-m-d H:i:s')])
@@ -99,7 +107,11 @@ class HospitalBookingController extends Controller
                 throw ValidationException::withMessages(['start_time' => 'Ca khám đã tồn tại cho chuyên khoa này.']);
             }
 
-            return Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            $slot = Slot::query()->create([...$data, 'owner_type' => 'hospital', 'owner_id' => $hospital]);
+            app(AuditLogger::class)->log(AuditEvent::AU_19, 'slot', $slot->id, auth()->user(),
+                ['capacity' => $slot->capacity, 'status' => $slot->status]);
+
+            return $slot;
         });
 
         return response()->json(['data' => $slot], 201);
@@ -161,8 +173,14 @@ class HospitalBookingController extends Controller
                 'reason' => $reason,
                 'ip_address' => $request->ip(),
             ]);
-        } catch (\App\Exceptions\Booking\InvalidBookingTransitionException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (InvalidBookingTransitionException $e) {
+            $slot = $instance->slot;
+            $cutoff = CarbonImmutable::parse($slot->work_date->toDateString().' '.$slot->start_time)->subHours((int) config('medsi.free_cancel_hours', 24));
+            $closed = $request->user()->role === 'patient' && $instance->status === BookingStatus::CONFIRMED && now()->gt($cutoff);
+
+            return response()->json(['message' => $e->getMessage(),
+                'code' => $closed ? 'CANCELLATION_WINDOW_CLOSED' : 'INVALID_BOOKING_TRANSITION',
+                'server_time' => now()->toIso8601String(), 'cancellation_cutoff' => $cutoff->toIso8601String()], 422);
         }
 
         return response()->json([

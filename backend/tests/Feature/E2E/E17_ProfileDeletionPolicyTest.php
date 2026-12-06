@@ -3,6 +3,7 @@
 namespace Tests\Feature\E2E;
 
 use App\Enums\BookingStatus;
+use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Doctor;
 use App\Models\PatientConsent;
@@ -83,6 +84,7 @@ class E17_ProfileDeletionPolicyTest extends TestCase
         $this->assertSoftDeleted('patient_profiles', [
             'id' => $historyProfile->id,
         ]);
+        $this->deleteJson("/api/patient-profiles/{$historyProfile->id}")->assertNotFound();
 
         // Kiểm tra khôi phục hồ sơ đã xóa mềm (restore)
         $restoreResp = $this->postJson("/api/patient-profiles/{$historyProfile->id}/restore");
@@ -92,6 +94,14 @@ class E17_ProfileDeletionPolicyTest extends TestCase
             'id' => $historyProfile->id,
             'deleted_at' => null,
         ]);
+
+        $restoreAudit = AuditLog::query()
+            ->where('action', 'AU-07')
+            ->where('entity_type', 'patient_profile')
+            ->where('entity_id', $historyProfile->id)
+            ->firstOrFail();
+        $this->assertEquals($user->id, $restoreAudit->actor_id);
+        $this->assertEquals(['action_type' => 'restore'], $restoreAudit->changes);
 
         // =========================================================
         // 3. Hồ sơ chưa từng đặt lịch -> Xóa cứng (Hard Delete), giữ nguyên consent
@@ -111,5 +121,105 @@ class E17_ProfileDeletionPolicyTest extends TestCase
             'patient_profile_id' => $neverBookedProfile->id,
             'is_agreed' => true,
         ]);
+        $this->deleteJson("/api/patient-profiles/{$neverBookedProfile->id}")->assertNotFound();
+
+        $auditLogs = AuditLog::query()
+            ->where('action', 'AU-08')
+            ->where('entity_type', 'patient_profile')
+            ->orderBy('id')
+            ->get();
+        $this->assertCount(2, $auditLogs);
+
+        foreach ([[$historyProfile, 'archive'], [$neverBookedProfile, 'delete']] as $index => [$profile, $action]) {
+            $auditLog = $auditLogs[$index];
+            $this->assertEquals($user->id, $auditLog->actor_id);
+            $this->assertSame('user', $auditLog->actor_type);
+            $this->assertEquals($profile->id, $auditLog->entity_id);
+            $this->assertEquals(['profile_id' => $profile->id, 'action_type' => $action], $auditLog->changes);
+        }
+    }
+
+    public function test_e17_confirmed_booking_blocks_deletion_and_cancelled_booking_soft_deletes(): void
+    {
+        $user = User::factory()->create(['role' => 'patient']);
+        Sanctum::actingAs($user);
+
+        $specialty = Specialty::factory()->create();
+        $doctor = Doctor::factory()->create(['specialty_id' => $specialty->id]);
+        $slot1 = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
+        $slot2 = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
+
+        // Lịch confirmed đang chờ khám -> chặn xóa EX-PRF-06
+        $confirmedProfile = PatientProfile::factory()->create(['user_id' => $user->id]);
+        Booking::factory()->create([
+            'user_id' => $user->id,
+            'patient_profile_id' => $confirmedProfile->id,
+            'slot_id' => $slot1->id,
+            'doctor_id' => $doctor->id,
+            'status' => BookingStatus::CONFIRMED,
+        ]);
+
+        $this->deleteJson("/api/patient-profiles/{$confirmedProfile->id}")
+            ->assertStatus(400)
+            ->assertJson(['success' => false, 'error_code' => 'EX-PRF-06']);
+
+        $this->assertDatabaseHas('patient_profiles', [
+            'id' => $confirmedProfile->id,
+            'deleted_at' => null,
+        ]);
+
+        // Lịch cancelled (đã có lịch sử nhưng không còn chờ) -> xóa mềm
+        $cancelledProfile = PatientProfile::factory()->create(['user_id' => $user->id]);
+        Booking::factory()->create([
+            'user_id' => $user->id,
+            'patient_profile_id' => $cancelledProfile->id,
+            'slot_id' => $slot2->id,
+            'doctor_id' => $doctor->id,
+            'status' => BookingStatus::CANCELLED,
+        ]);
+
+        $this->deleteJson("/api/patient-profiles/{$cancelledProfile->id}")
+            ->assertStatus(200)
+            ->assertJson(['action' => 'soft_deleted']);
+
+        $this->assertSoftDeleted('patient_profiles', [
+            'id' => $cancelledProfile->id,
+        ]);
+    }
+
+    public function test_e17_authorization_other_user_cannot_delete_or_restore_profile(): void
+    {
+        $owner = User::factory()->create(['role' => 'patient']);
+        $otherUser = User::factory()->create(['role' => 'patient']);
+
+        $specialty = Specialty::factory()->create();
+        $doctor = Doctor::factory()->create(['specialty_id' => $specialty->id]);
+        $slot = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
+
+        $historyProfile = PatientProfile::factory()->create(['user_id' => $owner->id]);
+        Booking::factory()->create([
+            'user_id' => $owner->id,
+            'patient_profile_id' => $historyProfile->id,
+            'slot_id' => $slot->id,
+            'doctor_id' => $doctor->id,
+            'status' => BookingStatus::COMPLETED,
+        ]);
+
+        // User B không thể xóa hồ sơ của User A
+        Sanctum::actingAs($otherUser);
+        $this->deleteJson("/api/patient-profiles/{$historyProfile->id}")->assertStatus(403);
+        $this->assertDatabaseHas('patient_profiles', [
+            'id' => $historyProfile->id,
+            'deleted_at' => null,
+        ]);
+
+        // User A xóa mềm hồ sơ, User B không thể khôi phục hộ
+        Sanctum::actingAs($owner);
+        $this->deleteJson("/api/patient-profiles/{$historyProfile->id}")->assertStatus(200);
+        $this->assertSoftDeleted('patient_profiles', ['id' => $historyProfile->id]);
+
+        Sanctum::actingAs($otherUser);
+        $this->postJson("/api/patient-profiles/{$historyProfile->id}/restore")->assertStatus(404);
+        $this->assertSoftDeleted('patient_profiles', ['id' => $historyProfile->id]);
     }
 }

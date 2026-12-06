@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from "react-router-dom"
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams, useLocation } from "react-router-dom"
 import { AuthProvider, useAuth } from "@/context/AuthContext"
 import PageLayout from "@/components/layout/PageLayout"
 import ScrollToTop from "@/components/layout/ScrollToTop"
@@ -20,7 +20,25 @@ import TicketPage from "@/pages/TicketPage"
 import CheckInPage from "@/pages/CheckInPage"
 import AdminBookingsPage from "@/pages/Admin/AdminBookingsPage"
 import AdminCatalogPage from "@/pages/Admin/AdminCatalogPage"
+import AdminRefundsPage from "@/pages/Admin/AdminRefundsPage"
+import AdminReportsPage from "@/pages/Admin/AdminReportsPage"
 import NotFoundPage from "@/pages/NotFoundPage"
+
+import FirstPasswordPage from '@/pages/FirstPasswordPage'
+import AdminOperationsPage from '@/pages/Admin/AdminOperationsPage'
+
+function AccountBoundary() {
+  const { user, loading } = useAuth()
+  const location = useLocation()
+  if (loading) return <p role="status">Đang xác thực…</p>
+  if (user?.status === 'pending' && location.pathname !== '/change-password') return <Navigate to="/change-password" replace />
+  return <PageLayout />
+}
+
+function PaymentAlias() {
+  const location = useLocation()
+  return <Navigate to={'/payment' + location.search + location.hash} replace />
+}
 
 function MyBookingsRoute() {
   const [params] = useSearchParams()
@@ -48,7 +66,7 @@ function App() {
         <ScrollToTop />
         <Routes>
           {/* All main screens use PageLayout (Navbar + Outlet + Footer) */}
-          <Route element={<PageLayout />}>
+          <Route element={<AccountBoundary />}>
             {/* 1. Trang chủ */}
             <Route path="/" element={<HomePage />} />
             <Route path="/dat-kham/bac-si" element={<ProviderDirectory/>}/>
@@ -68,11 +86,12 @@ function App() {
             {/* 3.2. Thanh toán đặt khám */}
             <Route path="/bookings/:bookingId/refunds" element={<PaymentPage />} />
             <Route path="/payment" element={<PaymentPage />} />
-            <Route path="/payments" element={<Navigate to="/payment" replace />} />
+            <Route path="/payments" element={<PaymentAlias />} />
 
             {/* 4. Đăng nhập / Đăng ký */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/change-password" element={<FirstPasswordPage />} />
 
             {/* 5. Lịch sử đặt lịch của tôi */}
             <Route path="/my-bookings" element={<MyBookingsRoute />} />
@@ -86,7 +105,10 @@ function App() {
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<Navigate to="/admin/bookings" replace />} />
               <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+              <Route path="/admin/refunds" element={<AdminRefundsPage />} />
               <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+              <Route path="/admin/reports" element={<AdminReportsPage />} />
+              <Route path="/admin/operations" element={<AdminOperationsPage />} />
             </Route>
 
             {/* Fallback 404 */}
