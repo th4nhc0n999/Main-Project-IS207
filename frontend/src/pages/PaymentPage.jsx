@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import BookingSteps from '@/components/BookingSteps'
 import BookingSignIn from '@/components/BookingSignIn'
+import BookingClosureReason from '@/components/bkd/BookingClosureReason'
 import { useAuth } from '@/context/AuthContext'
 import paymentApi from '@/api/paymentApi'
 import useApi, { money } from '@/api/useApi'
@@ -118,6 +119,7 @@ function PaymentDetail({ id, refundsOnly, returnedOrder }) {
       <article className="space-y-4">
         <h2>{booking.doctor_name || booking.hospital_name}</h2>
         <p>Mã lịch <strong>{booking.code}</strong> · {booking.work_date} · {booking.start_time?.slice(0,5)}</p>
+        <BookingClosureReason booking={booking} />
         {refundsOnly ? <>{!booking.refunds?.length && <p>Chưa có yêu cầu hoàn tiền.</p>}
           {booking.refunds?.map(r => <p key={r.id}>{refundLabels[r.status]} · {money(r.amount)} · {dateTime(r.requested_at)}{r.processed_at && ' · Xử lý ' + dateTime(r.processed_at)}</p>)}</> :
           !payment ? <p role="alert">Lịch này chưa có hóa đơn.</p> : <>

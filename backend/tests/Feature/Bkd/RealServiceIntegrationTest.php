@@ -8,6 +8,7 @@ use App\Contracts\Bkd\BookingTicket;
 use App\Contracts\Bkd\PatientSnapshot;
 use App\Enums\BookingEvent;
 use App\Models\Booking;
+use App\Models\Hospital;
 use App\Models\PatientProfile;
 use App\Models\Slot;
 use App\Models\User;
@@ -139,6 +140,12 @@ class RealServiceIntegrationTest extends TestCase
         app(BookingRefund::class)->requestFor($booking->fresh(), BookingEvent::T06, $this->doctorUser);
         $this->assertRefund($booking, 200000, 20000, 'doctor_rejected');
         $this->assertSame(0, $this->slot->fresh()->booked_count);
+        Sanctum::actingAs($this->patient);
+        $this->getJson('/api/me/bookings?tab=closed')->assertOk()
+            ->assertJsonPath('data.0.status', 'rejected')
+            ->assertJsonPath('data.0.reject_reason', 'Synthetic refusal');
+        $this->getJson('/api/me/bookings/'.$booking->id)->assertOk()
+            ->assertJsonPath('data.reject_reason', 'Synthetic refusal');
     }
 
     public function test_t08_patient_cancellation_requests_only_exam_fee(): void
@@ -165,6 +172,63 @@ class RealServiceIntegrationTest extends TestCase
         $this->assertSame('blocked', $this->slot->fresh()->status);
         $this->assertSame(0, $this->slot->fresh()->booked_count);
         $this->assertDatabaseHas('tickets', ['booking_id' => $booking->id, 'status' => 'cancelled']);
+        // Verify presentation masks legacy notes that predate input masking.
+        $booking->update(['cancel_reason' => 'Synthetic cancellation 0900000123']);
+        Sanctum::actingAs($this->patient);
+        $this->getJson('/api/me/bookings?tab=closed')->assertOk()
+            ->assertJsonPath('data.0.status', 'cancelled')
+            ->assertJsonPath('data.0.cancel_reason', 'Synthetic cancellation ******0123');
+        $this->getJson('/api/me/bookings/'.$booking->id)->assertOk()
+            ->assertJsonPath('data.cancel_reason', 'Synthetic cancellation ******0123');
+    }
+
+    public function test_private_doctor_can_check_in_an_issued_ticket_only_on_the_appointment_day(): void
+    {
+        $booking = $this->approve($this->paidBooking());
+        $endpoint = '/api/doctor/bookings/'.$booking->id.'/check-in';
+        $list = '/api/doctor/bookings?status=confirmed';
+        $this->getJson($list)->assertOk()->assertJsonPath('data.items.0.can_check_in', false);
+        $this->postJson($endpoint)->assertUnprocessable();
+
+        $this->travelTo(now()->setDate(2030, 1, 4));
+        $this->getJson($list)->assertOk()->assertJsonPath('data.items.0.can_check_in', true);
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('data.status', 'checked_in');
+        $this->assertDatabaseHas('tickets', ['booking_id' => $booking->id, 'status' => 'checked_in']);
+        $this->assertNotNull($booking->ticket()->value('check_in_at'));
+        $this->assertDatabaseHas('audit_logs', [
+            'entity_type' => 'booking', 'entity_id' => $booking->id, 'action' => 'AU-14',
+            'actor_id' => $this->doctorUser->id,
+        ]);
+        $this->postJson($endpoint)->assertUnprocessable();
+        $this->postJson('/api/doctor/appointments/'.$booking->id.'/complete')->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+        $this->assertSame(1, $this->slot->fresh()->booked_count);
+    }
+
+    public function test_check_in_is_denied_to_patients_other_doctors_and_hospital_linked_doctors(): void
+    {
+        $booking = $this->approve($this->paidBooking());
+        $endpoint = '/api/doctor/bookings/'.$booking->id.'/check-in';
+        $this->travelTo(now()->setDate(2030, 1, 4));
+
+        Sanctum::actingAs($this->patient);
+        $this->postJson($endpoint)->assertForbidden();
+
+        $otherDoctor = User::factory()->create(['role' => 'doctor', 'status' => 'active']);
+        DB::table('doctors')->insert([
+            'user_id' => $otherDoctor->id, 'specialty_id' => $this->slot->specialty_id,
+            'name' => 'Other doctor', 'city' => 'Test', 'consultation_fee' => 200000,
+        ]);
+        Sanctum::actingAs($otherDoctor);
+        $this->postJson($endpoint)->assertForbidden();
+
+        $hospital = Hospital::factory()->create();
+        DB::table('doctors')->where('id', $this->doctorId)->update(['hospital_id' => $hospital->id]);
+        Sanctum::actingAs($this->doctorUser);
+        $this->getJson('/api/doctor/bookings?status=confirmed')->assertOk()
+            ->assertJsonPath('data.items.0.can_check_in', false);
+        $this->postJson($endpoint)->assertForbidden();
+        $this->assertDatabaseHas('tickets', ['booking_id' => $booking->id, 'status' => 'issued']);
     }
 
     public function test_real_payment_service_error_rolls_back_booking_count_payment_and_audit(): void

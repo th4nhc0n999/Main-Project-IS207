@@ -6,6 +6,7 @@ import { hospitalBookingApi as api } from '@/api/hospitalBookingApi'
 import { useAuth } from '@/context/AuthContext'
 import DoctorBookingCancelButton from '@/components/bkd/DoctorBookingCancelButton'
 import DoctorBookingRescheduleButton from '@/components/bkd/DoctorBookingRescheduleButton'
+import BookingClosureReason from '@/components/bkd/BookingClosureReason'
 
 const statuses = {
   pending_payment: 'Chờ thanh toán', pending_approval: 'Chờ bác sĩ duyệt', confirmed: 'Đã xác nhận',
@@ -182,6 +183,7 @@ export default function BookingHistoryPage() {
             <p className="font-semibold text-slate-800">{booking.hospital_name || booking.doctor_name} · <span className="text-sage-800">{booking.specialty_name}</span></p>
             <p className="text-sm text-slate-600">📅 {booking.work_date} · ⏰ {booking.start_time}–{booking.end_time}</p>
             <p className="text-sm text-slate-600">👤 Người khám: <strong>{booking.patient_snapshot?.full_name}</strong></p>
+            <BookingClosureReason booking={booking} />
             
             {booking.payment && (
               <p className="text-sm text-slate-700">
