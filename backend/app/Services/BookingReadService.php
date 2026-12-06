@@ -21,6 +21,8 @@ class BookingReadService
             ->leftJoin('exam_types as e', 'e.id', '=', 'b.exam_type_id')
             ->leftJoin('payments as p', 'p.booking_id', '=', 'b.id')
             ->leftJoin('tickets as t', 't.booking_id', '=', 'b.id')
+            ->leftJoin('users as cu', 'cu.id', '=', 'b.cancelled_by')
+            ->leftJoin('users as du', 'du.id', '=', 'b.decided_by')
             ->select([
                 'b.*', 's.work_date', 's.start_time', 's.end_time', 's.specialty_id',
                 'sp.name as specialty_name', 'h.name as hospital_name', 'h.address as hospital_address',
@@ -29,6 +31,8 @@ class BookingReadService
                 'p.exam_fee', 'p.service_fee', 'p.discount_amount', 'p.total_amount', 'p.received_amount', 'p.refunded_amount',
                 't.id as ticket_id', 't.ticket_code', 't.status as ticket_status', 't.queue_number',
                 't.room_number', 't.instructions', 't.check_in_at',
+                'cu.role as cancelled_by_role', 'cu.name as cancelled_by_name',
+                'du.role as decided_by_role', 'du.name as decided_by_name',
             ]);
 
         return $user->role === 'admin' ? $query : $query->where('b.user_id', $user->id);
@@ -69,6 +73,14 @@ class BookingReadService
             'slot_id' => $row->slot_id, 'work_date' => $row->work_date,
             'start_time' => $row->start_time, 'end_time' => $row->end_time,
             'hold_expires_at' => $row->hold_expires_at ? CarbonImmutable::parse($row->hold_expires_at)->toIso8601String() : null,
+            'cancelled_at' => $row->cancelled_at ? CarbonImmutable::parse($row->cancelled_at)->toIso8601String() : null,
+            'cancelled_by_role' => $row->cancelled_by_role ?? null,
+            'cancelled_by_name' => $row->cancelled_by_name ?? null,
+            'cancel_reason_code' => $row->cancel_reason_code ?? null,
+            'cancel_reason' => $row->cancel_reason ?? null,
+            'decided_at' => $row->decided_at ? CarbonImmutable::parse($row->decided_at)->toIso8601String() : null,
+            'decided_by_role' => $row->decided_by_role ?? null,
+            'reject_reason' => $row->reject_reason ?? null,
             'created_at' => $row->created_at, 'payment' => $payment,
             'ticket' => $row->ticket_id === null ? null : [
                 'id' => $row->ticket_id, 'ticket_code' => $row->ticket_code,

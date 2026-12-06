@@ -188,6 +188,17 @@ const adminApi = {
   deleteSlot(id) {
     return axiosClient.delete(`/admin/slots/${id}`);
   },
+
+  // -----------------------------------------------------------------------
+  // Staff Reception Accounts (theo bệnh viện)
+  // -----------------------------------------------------------------------
+  getStaffAccounts() {
+    return axiosClient.get('/admin/staff');
+  },
+
+  createStaffAccount(data) {
+    return axiosClient.post('/admin/staff/account', data);
+  },
 };
 
 export default adminApi;

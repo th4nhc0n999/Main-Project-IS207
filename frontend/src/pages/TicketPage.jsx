@@ -4,6 +4,14 @@ import { Link, useParams } from 'react-router-dom'
 import { hospitalBookingApi as api } from '@/api/hospitalBookingApi'
 import { useAuth } from '@/context/AuthContext'
 
+const TICKET_STATUS_LABELS = {
+  issued: 'Đã phát hành',
+  checked_in: 'Đã tiếp nhận',
+  completed: 'Đã hoàn thành',
+  cancelled: 'Đã hủy',
+  expired: 'Hết hạn',
+}
+
 export default function TicketPage() {
   const { bookingId } = useParams()
   const { user, loading } = useAuth()
@@ -39,7 +47,7 @@ export default function TicketPage() {
       }
       line('MedSi · PHIẾU KHÁM', 40)
       line(data.ticket.ticket_code)
-      line(`Trạng thái phiếu: ${data.ticket.status}`)
+      line(`Trạng thái phiếu: ${TICKET_STATUS_LABELS[data.ticket.status] || data.ticket.status}`)
       line(`Số thứ tự: ${data.ticket.queue_number}`, 38)
       line(data.hospital_name || data.doctor_name)
       line(data.hospital_address)
@@ -86,8 +94,22 @@ export default function TicketPage() {
       <p>{data.work_date} · {data.start_time}–{data.end_time}</p>
       {data.ticket.room_number && <p>Phòng: {data.ticket.room_number}</p>}
       {!valid && <p className="rounded-lg bg-amber-50 p-3">Phiếu đã đóng và không còn dùng để tiếp nhận.</p>}
+      {(data.status === 'cancelled' || data.status === 'rejected') && (
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950 space-y-1">
+          <p className="font-semibold text-rose-900">
+            {data.status === 'rejected'
+              ? 'Lịch khám đã bị bác sĩ từ chối'
+              : data.cancelled_by_role === 'admin'
+                ? 'Lịch khám đã bị Quản trị viên hủy'
+                : data.cancelled_by_role === 'doctor'
+                  ? 'Lịch khám đã bị Bác sĩ hủy'
+                  : 'Lịch khám đã được hủy'}
+          </p>
+          <p><strong>Lý do:</strong> {data.cancel_reason || data.reject_reason || 'Không có ghi chú'}</p>
+        </div>
+      )}
       <img className="mx-auto w-72 max-w-full" src={data.ticket.qr_png_data_uri} alt={`Mã QR phiếu ${data.ticket.ticket_code}`} />
-      <p>Trạng thái phiếu: {data.ticket.status}</p>
+      <p>Trạng thái phiếu: {TICKET_STATUS_LABELS[data.ticket.status] || data.ticket.status}</p>
       <div className="rounded-lg bg-sage-50 p-4"><h2 className="font-semibold">Dặn dò chuyên khoa</h2><p className="mt-2 whitespace-pre-wrap">{data.ticket.instructions || 'Vui lòng đến quầy tiếp đón trước giờ hẹn 15 phút.'}</p></div>
     </article>
     <div className="flex flex-wrap gap-3 print:hidden">
