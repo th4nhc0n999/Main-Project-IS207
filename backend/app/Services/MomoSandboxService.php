@@ -14,12 +14,21 @@ class MomoSandboxService
 
     public const METHODS = ['momo' => 'captureWallet', 'atm' => 'payWithATM', 'credit_card' => 'payWithCC'];
 
-    private const FAILURE_CODES = [98, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1017, 1026, 4001, 4002, 4100];
+    private const CHECKOUT_EXPIRED_CODE = 1005;
+
+    private const FAILURE_CODES = [98, 1001, 1002, 1003, 1004, self::CHECKOUT_EXPIRED_CODE, 1006, 1007, 1017, 1026, 4001, 4002, 4100];
+
+    public static function shouldUseSandbox(string $method): bool
+    {
+        return isset(self::METHODS[$method])
+            && (config('payment.momo.enabled')
+                || (app()->environment(['local', 'testing']) && ! config('payment.demo_gateway.enabled')));
+    }
 
     public function assertConfigured(bool $existing = false): void
     {
         abort_unless(
-            $existing || app()->environment(['local', 'testing']) || config('payment.demo_gateway.enabled'),
+            $existing || config('payment.momo.enabled') || app()->environment(['local', 'testing']),
             403,
             'MoMo sandbox chỉ dùng trong môi trường thử nghiệm.'
         );
@@ -158,7 +167,7 @@ class MomoSandboxService
             'requestId' => $requestId, 'lang' => 'vi'];
         $body['signature'] = $this->sign($body, ['orderId', 'partnerCode', 'requestId']);
         $data = $this->post('query', $body, $automatic ? (int) config('payment.momo.reconcile.timeout_seconds', 4) : 35);
-        $this->assertIdentity($data, $transaction, $requestId);
+        $this->assertIdentity($data, $transaction, $requestId, fromQuery: true);
         // Query responses are received directly over verified HTTPS, not from a browser redirect.
         $this->recordResult($transaction, $data, $gateway);
 
@@ -241,16 +250,21 @@ class MomoSandboxService
         return $row;
     }
 
-    private function assertIdentity(array $data, object $transaction, string $requestId): void
+    private function assertIdentity(array $data, object $transaction, string $requestId, bool $fromQuery = false): void
     {
         $meta = $this->metadata(DB::table('payment_transactions')->find($transaction->id));
+        $resultCode = filter_var($data['resultCode'] ?? null, FILTER_VALIDATE_INT);
+        $amount = $data['amount'] ?? null;
+        $amountMatches = is_scalar($amount) && preg_match('/^\d+$/', (string) $amount)
+            && (string) $amount === (string) (int) $transaction->amount;
+        // MoMo can omit the amount when a status query confirms an expired checkout.
+        $expiredWithoutAmount = $fromQuery && $resultCode === self::CHECKOUT_EXPIRED_CODE && $amount === null;
+
         abort_unless(($data['partnerCode'] ?? null) === config('payment.momo.partner_code')
             && ($meta['partner_code'] ?? null) === config('payment.momo.partner_code')
             && ($data['orderId'] ?? null) === $transaction->transaction_code
             && ($data['requestId'] ?? null) === $requestId
-            && isset($data['amount']) && preg_match('/^\d+$/', (string) $data['amount'])
-            && (string) $data['amount'] === (string) (int) $transaction->amount
-            && isset($data['resultCode']) && filter_var($data['resultCode'], FILTER_VALIDATE_INT) !== false,
+            && $resultCode !== false && ($amountMatches || $expiredWithoutAmount),
             422, 'Kết quả MoMo không khớp giao dịch.');
     }
 

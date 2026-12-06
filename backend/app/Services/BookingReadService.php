@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\SimulationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,7 @@ class BookingReadService
                 ->where('payment_id', $booking['payment']['id'])->where('status', 'pending')
                 ->value('transaction_code');
             $booking['payment']['grace_minutes'] = (int) config('medsi.grace_minutes');
+            $booking['payment']['can_choose_momo_simulation'] = config('payment.momo.enabled') && SimulationAccess::allowed();
         }
 
         return $booking;
