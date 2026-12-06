@@ -1,3 +1,5 @@
+import ProfileModal from '@/components/ProfileModal'
+import BookingSignIn from '@/components/BookingSignIn'
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Calendar, Clock, User, Stethoscope, CheckCircle2, AlertCircle, XCircle, Search, Printer, RotateCcw, Plus, Pencil, Trash2, LogOut, ShieldCheck, UserCheck, X, Loader2, Check, Building2 } from "lucide-react"
@@ -11,8 +13,6 @@ import {
   fetchUserBookings, 
   cancelUserBooking, 
   fetchPatientProfiles, 
-  createPatientProfile, 
-  updatePatientProfile as apiUpdatePatientProfile, 
   deletePatientProfile as apiDeletePatientProfile,
   updateCurrentUser,
   logoutUser
@@ -33,27 +33,24 @@ function getRoleLabel(role) {
   }
 }
 
-function isAgeUnder16(dobStr) {
-  if (!dobStr) return false
-  const parts = dobStr.split("T")[0].split("-").map(Number)
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return false
-  const [year, month, day] = parts
-  const today = new Date()
-  let age = today.getFullYear() - year
-  const mDiff = today.getMonth() + 1 - month
-  if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
-    age -= 1
-  }
-  return age < 16
+export default function MyBookingsPage() {
+  const { user, loading } = useAuth()
+  const [params] = useSearchParams()
+  if (loading) return <p role="status">Đang kiểm tra tài khoản…</p>
+  if (!user) return <BookingSignIn title="Hồ sơ và tài khoản"/>
+  if (user.status !== 'active') return <p role="alert">Tài khoản chưa được phép quản lý hồ sơ.</p>
+  if (params.get('tab') === 'profiles' && !['patient','admin'].includes(user.role)) return <section className="clinic"><p role="alert">Tài khoản không có quyền quản lý hồ sơ bệnh nhân.</p><Link to="/my-bookings?tab=account">Thông tin tài khoản</Link></section>
+  return <MyBookingsWorkspace key={user.id}/>
 }
 
-export default function MyBookingsPage() {
+function MyBookingsWorkspace() {
   const { 
     user, 
     updateUserProfile,
     logout 
   } = useAuth()
   
+  const canManageProfiles = ['patient','admin'].includes(user.role)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -68,7 +65,7 @@ export default function MyBookingsPage() {
   // ==========================================
   const [bookings, setBookings] = useState([])
   const [loadingBookings, setLoadingBookings] = useState(true)
-  const [statusFilter, setStatusFilter] = useState("all") // all | pending | confirmed | completed | cancelled
+  const [statusFilter, setStatusFilter] = useState("all") // canonical BookingStatus values
   const [searchQuery, setSearchQuery] = useState("")
   const [cancellingBooking, setCancellingBooking] = useState(null)
   const [cancelReason, setCancelReason] = useState("")
@@ -76,16 +73,24 @@ export default function MyBookingsPage() {
 
   // Load Bookings
   const loadBookings = useCallback(async () => {
+    if (!canManageProfiles || activeMainTab !== 'bookings') return
     setLoadingBookings(true)
     try {
-      const res = await fetchUserBookings({ status: statusFilter, q: searchQuery })
-      setBookings(res.data || [])
+      const all = []
+      let page = 1, lastPage = 1
+      do {
+        const res = await fetchUserBookings({page, per_page:100})
+        all.push(...(res.data || []))
+        lastPage = res.pagination?.last_page || 1
+        page++
+      } while (page <= lastPage)
+      setBookings(all)
     } catch (err) {
       console.error("Lỗi tải danh sách bookings:", err)
     } finally {
       setLoadingBookings(false)
     }
-  }, [statusFilter, searchQuery])
+  }, [canManageProfiles, activeMainTab])
 
   useEffect(() => {
     const timer = setTimeout(loadBookings, 0)
@@ -96,7 +101,8 @@ export default function MyBookingsPage() {
   const counts = useMemo(() => {
     return {
       all: bookings.length,
-      pending: bookings.filter((b) => b.status === "pending").length,
+      pending_payment: bookings.filter((b) => b.status === "pending_payment").length,
+      pending_approval: bookings.filter((b) => b.status === "pending_approval").length,
       confirmed: bookings.filter((b) => b.status === "confirmed").length,
       completed: bookings.filter((b) => b.status === "completed").length,
       cancelled: bookings.filter((b) => b.status === "cancelled").length,
@@ -149,25 +155,12 @@ export default function MyBookingsPage() {
   const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [editingProfile, setEditingProfile] = useState(null)
   const [deletingProfile, setDeletingProfile] = useState(null)
-  const [profileForm, setProfileForm] = useState({
-    full_name: "",
-    dob: "",
-    gender: "male",
-    phone: "",
-    relationship: "Bản thân",
-    identity_card_number: "",
-    health_insurance_code: "",
-    guardian_name: "",
-    guardian_phone: "",
-    guardian_relationship: "",
-    consent_agreed: false,
-  })
-  const [profileFormError, setProfileFormError] = useState("")
   const [profileActionMsg, setProfileActionMsg] = useState("")
   const [profileErrorMsg, setProfileErrorMsg] = useState("")
 
   // Fetch patient profiles
-  const loadProfiles = async () => {
+  const loadProfiles = useCallback(async () => {
+    if (!canManageProfiles || activeMainTab !== "profiles") return
     try {
       const res = await fetchPatientProfiles()
       if (res.data) {
@@ -176,112 +169,30 @@ export default function MyBookingsPage() {
     } catch (err) {
       console.error("Lỗi tải hồ sơ bệnh nhân:", err)
     }
-  }
+  }, [canManageProfiles, activeMainTab])
 
   useEffect(() => {
     const timer = setTimeout(loadProfiles, 0)
     return () => clearTimeout(timer)
-  }, [])
+  }, [loadProfiles])
 
-  // Open modal create
   const handleOpenCreateProfile = () => {
-    setEditingProfile(null)
-    setProfileForm({
-      full_name: "",
-      dob: "",
-      gender: "male",
-      phone: user?.phone || "",
-      relationship: "Bản thân",
-      identity_card_number: "",
-      health_insurance_code: "",
-      guardian_name: "",
-      guardian_phone: "",
-      guardian_relationship: "",
-      consent_agreed: false,
-    })
-    setProfileFormError("")
-    setProfileModalOpen(true)
-  }
-
-  // Open modal edit
-  const handleOpenEditProfile = async (item) => {
-    let profile
-    try { profile = (await fetchEditableProfile(item.id)).data }
-    catch(err) { setProfileErrorMsg(err.message); return }
-    setEditingProfile(profile)
-    setProfileForm({
-      guardian_name: profile.guardian_name || "",
-      guardian_phone: profile.guardian_phone || "",
-      guardian_relationship: profile.guardian_relationship || "",
-      full_name: profile.full_name || "",
-      dob: profile.dob ? profile.dob.split("T")[0] : "1995-01-01",
-      gender: profile.gender || "male",
-      phone: profile.phone || "",
-      relationship: profile.relationship || "Bản thân",
-      identity_card_number: profile.identity_card_number || "",
-      health_insurance_code: profile.health_insurance_code || "",
-      consent_agreed: true,
-    })
-    setProfileFormError("")
-    setProfileModalOpen(true)
-  }
-
-  // Save profile (Create or Update)
-  const handleSaveProfile = async (e) => {
-    e.preventDefault()
-    setProfileFormError("")
+    if (!canManageProfiles) return
     setProfileErrorMsg("")
-
-    if (!profileForm.full_name.trim()) {
-      setProfileFormError("Họ và tên bệnh nhân không được để trống")
-      return
-    }
-    if (!profileForm.dob) {
-      setProfileFormError("Vui lòng chọn ngày sinh")
-      return
-    }
-
-    const payload = {
-      full_name: profileForm.full_name.trim(),
-      dob: profileForm.dob,
-      gender: profileForm.gender,
-      relationship: profileForm.relationship,
-      ...(profileForm.phone?.trim() ? { phone: profileForm.phone.trim() } : { phone: null }),
-      ...(profileForm.identity_card_number?.trim()
-        ? { identity_card_number: profileForm.identity_card_number.trim() }
-        : { identity_card_number: null }),
-      ...(profileForm.health_insurance_code?.trim()
-        ? { health_insurance_code: profileForm.health_insurance_code.trim() }
-        : { health_insurance_code: null }),
-    }
-
-    if (isAgeUnder16(profileForm.dob)) {
-      payload.guardian_name = profileForm.guardian_name?.trim() || null
-      payload.guardian_phone = profileForm.guardian_phone?.trim() || null
-      payload.guardian_relationship = profileForm.guardian_relationship?.trim() || null
-    }
-
-    if (!editingProfile) {
-      payload.consent_agreed = Boolean(profileForm.consent_agreed)
-    }
-
+    setEditingProfile(null)
+    setProfileModalOpen(true)
+  }
+  const handleOpenEditProfile = async item => {
+    if (!canManageProfiles) return
     try {
-      if (editingProfile) {
-        // Update
-        await apiUpdatePatientProfile(editingProfile.id, payload)
-        setProfileActionMsg("Cập nhật hồ sơ bệnh nhân thành công!")
-      } else {
-        // Create
-        await createPatientProfile(payload)
-        setProfileActionMsg("Thêm hồ sơ bệnh nhân mới thành công!")
-      }
-      setProfileModalOpen(false)
-      loadProfiles()
-      setTimeout(() => setProfileActionMsg(""), 4000)
-    } catch (err) {
-      const fieldErrors = err.errors ? Object.values(err.errors).flat().join(" ") : ""
-      setProfileFormError(fieldErrors || err.message || "Có lỗi xảy ra khi lưu hồ sơ")
-    }
+      setEditingProfile((await fetchEditableProfile(item.id)).data)
+      setProfileModalOpen(true)
+    } catch (error) { setProfileErrorMsg(error.message) }
+  }
+  const profileSaved = () => {
+    setProfileErrorMsg("")
+    setProfileActionMsg('Đã lưu hồ sơ bệnh nhân.')
+    loadProfiles()
   }
 
   // Delete profile
@@ -357,7 +268,9 @@ export default function MyBookingsPage() {
   // Status Badge UI helper
   const getStatusBadge = (status) => {
     switch (status) {
-      case "pending":
+      case "pending_payment":
+        return <Badge variant="warning">Chờ thanh toán</Badge>
+      case "pending_approval":
         return <Badge variant="warning" className="gap-1 font-semibold"><Clock className="w-3 h-3" /> Chờ Duyệt</Badge>
       case "confirmed":
         return <Badge variant="success" className="gap-1 font-semibold"><CheckCircle2 className="w-3 h-3" /> Đã Xác Nhận</Badge>
@@ -475,7 +388,7 @@ export default function MyBookingsPage() {
               </span>
             </button>
 
-            <button
+            {canManageProfiles && <button
               onClick={() => setMainTab("profiles")}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                 activeMainTab === "profiles"
@@ -490,7 +403,7 @@ export default function MyBookingsPage() {
               }`}>
                 {profiles.length}
               </span>
-            </button>
+            </button>}
 
             <button
               onClick={() => setMainTab("account")}
@@ -554,15 +467,16 @@ export default function MyBookingsPage() {
                 >
                   Tất cả ({counts.all})
                 </button>
+                <button onClick={() => setStatusFilter("pending_payment")} className="rounded-lg border px-3.5 py-1.5 text-xs font-bold" aria-pressed={statusFilter === 'pending_payment'}>Chờ thanh toán ({counts.pending_payment})</button>
                 <button
-                  onClick={() => setStatusFilter("pending")}
+                  onClick={() => setStatusFilter("pending_approval")}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    statusFilter === "pending"
+                    statusFilter === "pending_approval"
                       ? "bg-amber-600 text-white shadow-sm"
                       : "bg-amber-50 text-amber-800 hover:bg-amber-100/70 border border-amber-200/60"
                   }`}
                 >
-                  Chờ duyệt ({counts.pending})
+                  Chờ duyệt ({counts.pending_approval})
                 </button>
                 <button
                   onClick={() => setStatusFilter("confirmed")}
@@ -626,7 +540,7 @@ export default function MyBookingsPage() {
             ) : (
               <div className="space-y-4">
                 {displayedBookings.map((b) => {
-                  const canCancel = b.status === "pending" || b.status === "confirmed"
+                  const canCancel = ["pending_payment", "pending_approval", "confirmed"].includes(b.status)
                   const doctorName = b.doctor?.name || b.doctor_name || "Bác sĩ chuyên khoa"
                   const hospitalName = b.hospital?.name || b.hospital_name || "Cơ sở Y tế MedSi"
                   const patientName = b.patient_profile?.full_name || b.patient_name || "Bệnh nhân"
@@ -728,7 +642,7 @@ export default function MyBookingsPage() {
                       <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
                         <div className="text-[11px] text-slate-600">
                           {b.status === "confirmed" && "✅ Vui lòng có mặt trước 15 phút tại quầy tiếp đón"}
-                          {b.status === "pending" && "⏳ Đang chờ nhân viên y tế kiểm tra và xác nhận"}
+                          {b.status === "pending_approval" && "⏳ Đang chờ nhân viên y tế kiểm tra và xác nhận"}
                           {b.status === "completed" && "🎉 Ca khám đã hoàn tất thành công"}
                           {b.status === "cancelled" && "❌ Phiếu khám đã được hủy"}
                         </div>
@@ -784,7 +698,7 @@ export default function MyBookingsPage() {
         {/* ======================================================== */}
         {/* TAB 2: QUẢN LÝ HỒ SƠ BỆNH NHÂN (CRUD)                     */}
         {/* ======================================================== */}
-        {activeMainTab === "profiles" && (
+        {canManageProfiles && activeMainTab === "profiles" && (
           <div className="space-y-6 animate-in fade-in-50">
             {profileActionMsg && (
               <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm flex items-center gap-2">
@@ -1047,196 +961,7 @@ export default function MyBookingsPage() {
       {/* ======================================================== */}
       {/* MODAL: THÊM / SỬA HỒ SƠ BỆNH NHÂN (CRUD)                 */}
       {/* ======================================================== */}
-      {profileModalOpen && (
-        <div className="med-dialog-overlay fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in-50">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-base">
-                {editingProfile ? "Chỉnh Sửa Hồ Sơ Bệnh Nhân" : "Thêm Hồ Sơ Bệnh Nhân Mới"}
-              </h3>
-              <button
-                onClick={() => setProfileModalOpen(false)}
-                className="text-slate-600 hover:text-slate-600 p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {profileFormError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{profileFormError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveProfile} className="space-y-3.5 text-xs">
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700 block">
-                  Họ và tên bệnh nhân <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileForm.full_name}
-                  onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })}
-                  placeholder="Ví dụ: Nguyễn Văn An"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">
-                    Ngày sinh <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={profileForm.dob}
-                    onChange={(e) => setProfileForm({ ...profileForm, dob: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">
-                    Giới tính <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={profileForm.gender}
-                    onChange={(e) => setProfileForm({ ...profileForm, gender: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  >
-                    <option value="male">Nam</option>
-                    <option value="female">Nữ</option>
-                    <option value="other">Khác</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Số điện thoại</label>
-                  <input
-                    type="tel"
-                    value={profileForm.phone}
-                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                    placeholder="0901234567"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">
-                    Mối quan hệ <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={profileForm.relationship}
-                    onChange={(e) => setProfileForm({ ...profileForm, relationship: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  >
-                    <option value="Bản thân">Bản thân</option>
-                    {['Con','Cha','Mẹ','Vợ','Chồng','Khác'].map(r=><option key={r}>{r}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Số CCCD / Định danh</label>
-                  <input
-                    type="text"
-                    value={profileForm.identity_card_number}
-                    onChange={(e) => setProfileForm({ ...profileForm, identity_card_number: e.target.value })}
-                    placeholder="9–12 chữ số (vd: 079095000123)"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Mã BHYT</label>
-                  <input
-                    type="text"
-                    value={profileForm.health_insurance_code}
-                    onChange={(e) => setProfileForm({ ...profileForm, health_insurance_code: e.target.value })}
-                    placeholder="VD: DN4010123456789"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sage-500"
-                  />
-                </div>
-              </div>
-
-              {isAgeUnder16(profileForm.dob) && (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2.5">
-                  <p className="font-bold text-amber-900 text-xs">
-                    Thông tin người giám hộ (Bắt buộc cho trẻ dưới 16 tuổi)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">Tên người giám hộ</label>
-                      <input
-                        type="text"
-                        value={profileForm.guardian_name}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_name: e.target.value })}
-                        placeholder="Nguyễn Văn Cha"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">SĐT giám hộ</label>
-                      <input
-                        type="tel"
-                        value={profileForm.guardian_phone}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_phone: e.target.value })}
-                        placeholder="0901234567"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-semibold text-slate-700 block">Quan hệ với trẻ</label>
-                      <input
-                        type="text"
-                        value={profileForm.guardian_relationship}
-                        onChange={(e) => setProfileForm({ ...profileForm, guardian_relationship: e.target.value })}
-                        placeholder="Cha / Mẹ / Giám hộ"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sage-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!editingProfile && (
-                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(profileForm.consent_agreed)}
-                    onChange={(e) => setProfileForm({ ...profileForm, consent_agreed: e.target.checked })}
-                    className="mt-0.5 rounded accent-[#2d5a27]"
-                  />
-                  <span>Tôi đồng ý cho MedSi xử lý dữ liệu hồ sơ để đặt và quản lý lịch khám.</span>
-                </label>
-              )}
-              <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setProfileModalOpen(false)}
-                >
-                  Hủy
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="bg-sage-800 hover:bg-sage-700 text-white font-semibold"
-                >
-                  {editingProfile ? "Cập Nhật Hồ Sơ" : "Tạo Hồ Sơ Mới"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ProfileModal isOpen={profileModalOpen && canManageProfiles} initialData={editingProfile} onClose={() => setProfileModalOpen(false)} onCreated={profileSaved} onUpdated={profileSaved}/>
 
       {/* ======================================================== */}
       {/* MODAL: XÁC NHẬN XÓA HỒ SƠ BỆNH NHÂN                     */}

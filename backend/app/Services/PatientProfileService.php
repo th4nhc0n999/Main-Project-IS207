@@ -73,6 +73,7 @@ class PatientProfileService
                 'guardian_phone' => $data['guardian_phone'] ?? null,
                 'guardian_relationship' => $data['guardian_relationship'] ?? null,
                 'is_default' => $isDefault,
+                ...array_intersect_key($data, array_flip(['province', 'district', 'ward', 'address', 'ethnicity', 'occupation', 'email'])),
             ]);
 
             // Ghi nhận bằng chứng đồng ý điều khoản

@@ -1,5 +1,6 @@
 import BookingSignIn from '@/components/BookingSignIn'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isCancellationWindowClosed } from '@/lib/cancellationTime'
 import { Link } from 'react-router-dom'
 import { hospitalBookingApi as api } from '@/api/hospitalBookingApi'
 import { useAuth } from '@/context/AuthContext'
@@ -15,6 +16,7 @@ export default function BookingHistoryPage() {
   const { user, loading: authLoading } = useAuth()
   const [tab, setTab] = useState('upcoming')
   const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState({ loading: true, data: [], pagination: null, error: '' })
@@ -25,36 +27,53 @@ export default function BookingHistoryPage() {
   const [cancelLoading, setCancelLoading] = useState(false)
   const [cancelError, setCancelError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
+  const anchor = useRef(null)
+  const [cancelNow, setCancelNow] = useState(Date.now)
+  const [cancellationBlocked, setCancellationBlocked] = useState(false)
+  const serverNow = useCallback(() => anchor.current ? anchor.current.server + performance.now() - anchor.current.monotonic : Date.now(), [])
+  const syncClock = useCallback(value => {
+    const server = Date.parse(value)
+    if (Number.isFinite(server)) {
+      anchor.current = {server, monotonic: performance.now()}
+      setCancelNow(server)
+    }
+  }, [])
 
   useEffect(() => {
-    if (!user) return
+    if (authLoading || user?.status !== 'active' || !['patient', 'admin'].includes(user.role)) return
     let active = true
     const timer = setTimeout(() => {
       setState((previous) => ({ ...previous, loading: true, error: '' }))
-      api.history({ tab, q: search, page }).then((res) => { if (active) setState({ ...res, loading: false, error: '' }) })
+      api.history({ tab, q: search, page, status }).then((res) => { if (active) {syncClock(res.server_time);setState({ ...res, loading: false, error: '' })} })
         .catch((err) => { if (active) setState({ loading: false, data: [], pagination: null, error: err.message }) })
     }, 200)
     return () => { active = false; clearTimeout(timer) }
-  }, [tab, search, page, user, revision])
+  }, [tab, search, page, status, user, authLoading, revision, syncClock])
 
-  const [cancelOpenedAt, setCancelOpenedAt] = useState(0)
-  const isUnder24Hours = (booking) => {
-    if (!booking?.work_date) return false
-    const timeStr = booking.start_time ? booking.start_time.slice(0, 5) : '07:30'
-    const slotDate = new Date(`${booking.work_date}T${timeStr}:00+07:00`)
-    return (slotDate.getTime() - cancelOpenedAt) < 24 * 60 * 60 * 1000
-  }
+  useEffect(() => {
+    if (!cancellingBooking) return
+    const timer = setInterval(() => setCancelNow(serverNow()), 250)
+    return () => clearInterval(timer)
+  }, [cancellingBooking, serverNow])
+  const isUnder24Hours = booking => cancellationBlocked || isCancellationWindowClosed(booking, cancelNow)
 
   const openCancelModal = (booking) => {
     setCancellingBooking(booking)
-    setCancelOpenedAt(Date.now())
+    setCancelNow(serverNow())
+    setCancellationBlocked(false)
     setCancelReason('')
     setCancelError('')
   }
 
   const handleConfirmCancel = async () => {
-    if (!cancellingBooking) return
+    if (!cancellingBooking || cancelLoading) return
     const isPending = cancellingBooking.status === 'pending_payment'
+    if (!isPending && (cancellationBlocked || isCancellationWindowClosed(cancellingBooking, serverNow()))) {
+      setCancellationBlocked(true)
+      setCancelNow(serverNow())
+      setCancelError('Đã qua mốc tự hủy 24 giờ. Vui lòng liên hệ Admin để được hỗ trợ.')
+      return
+    }
     if (!isPending && !cancelReason.trim()) {
       setCancelError('Vui lòng nhập lý do hủy lịch khám.')
       return
@@ -70,6 +89,11 @@ export default function BookingHistoryPage() {
       setCancellingBooking(null)
       setRevision((v) => v + 1)
     } catch (err) {
+      const body = err.raw?.response?.data || err.response?.data
+      if (body?.code === 'CANCELLATION_WINDOW_CLOSED') {
+        syncClock(body.server_time)
+        setCancellationBlocked(true)
+      }
       setCancelError(err.response?.data?.message || err.message || 'Không thể hủy lịch khám.')
     } finally {
       setCancelLoading(false)
@@ -78,6 +102,7 @@ export default function BookingHistoryPage() {
 
   if (authLoading) return <p className="p-8">Đang kiểm tra đăng nhập…</p>
   if (!user) return <BookingSignIn title="Lịch khám của tôi"/>
+  if (user.status !== 'active' || !['patient', 'admin'].includes(user.role)) return <p className="clinic" role="alert">Tài khoản không có quyền xem lịch khám bệnh nhân.</p>
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6">
@@ -102,12 +127,18 @@ export default function BookingHistoryPage() {
             key={value}
             role="tab"
             aria-selected={tab === value}
-            onClick={() => { setTab(value); setPage(1) }}
+            onClick={() => { setTab(value); setStatus(''); setPage(1) }}
             className={`rounded-lg px-4 py-2 font-medium transition-colors ${tab === value ? 'bg-sage-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
           >
             {label}
           </button>
         ))}
+      </div>
+
+      <div aria-label="Lọc trạng thái lịch khám" className="flex flex-wrap gap-2">
+        {['', ...(tab === 'upcoming' ? ['pending_payment', 'pending_approval', 'confirmed', 'checked_in'] : tab === 'completed' ? ['completed'] : ['cancelled', 'expired', 'rejected', 'no_show'])].map(value => <button key={value} type="button" aria-pressed={status === value}
+          className={`rounded-lg border px-3 py-2 text-sm ${status === value ? 'bg-sage-800 text-white' : 'bg-white text-sage-800'}`}
+          onClick={() => {setStatus(value);setPage(1)}}>{value === '' ? 'Tất cả' : value === 'pending_approval' ? 'Chờ duyệt' : statuses[value]} ({value === '' ? Object.values(state.counts || {}).reduce((a,b)=>a+Number(b),0) : state.counts?.[value] || 0})</button>)}
       </div>
 
       <label className="block text-sm font-medium text-slate-700">
@@ -269,7 +300,7 @@ export default function BookingHistoryPage() {
                     Theo quy định của hệ thống MedSi, bệnh nhân không thể tự hủy trên web khi thời gian đến ca khám còn dưới 24 giờ.
                   </p>
                   <p className="pt-1 text-xs text-amber-900">
-                    📞 Vui lòng liên hệ <strong>Tổng đài hỗ trợ MedSi: 1900 1234</strong> để được nhân viên tiếp nhận hỗ trợ hủy lịch hộ và xem xét chính sách hoàn 50% tiền khám.
+                    Vui lòng liên hệ <strong>Admin hỗ trợ</strong> để được hủy lịch hộ và xem xét chính sách hoàn 50% phí khám, không hoàn phí tiện ích.
                   </p>
                 </div>
               </div>

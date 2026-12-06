@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="D:\main_project\backend\phpunit.xml" tests="3" assertions="24" errors="0" failures="0" skipped="0" time="23.528346">
+    <testsuite name="Feature" tests="3" assertions="24" errors="0" failures="0" skipped="0" time="23.528346">
+      <testsuite name="Tests\Feature\BookingDemoPreparationTest" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" tests="3" assertions="24" errors="0" failures="0" skipped="0" time="23.528346">
+        <testcase name="test_preparation_produces_bookable_and_confirmed_today_without_duplicates" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="35" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="14" time="13.180647"/>
+        <testcase name="test_preparation_is_disabled_when_demo_flag_is_off" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="63" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="3" time="0.641312"/>
+        <testcase name="test_evening_preparation_does_not_create_a_slot_crossing_midnight" file="D:\main_project\backend\tests\Feature\BookingDemoPreparationTest.php" line="69" class="Tests\Feature\BookingDemoPreparationTest" classname="Tests.Feature.BookingDemoPreparationTest" assertions="7" time="9.706387"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

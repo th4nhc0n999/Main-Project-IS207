@@ -22,9 +22,10 @@ class BookingAdminService
             'patientProfile',
             'doctor.specialty',
             'hospital',
-            'slot',
             'examType',
+            'slot',
             'payment',
+            'ticket',
         ]);
 
         if (! empty($filters['status'])) {

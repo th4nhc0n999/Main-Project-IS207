@@ -111,11 +111,11 @@ class RefundService
         });
     }
 
-    public function transition(int $id, string $next, User $admin): object
+    public function transition(int $id, string $next, User $admin, ?string $reason = null): object
     {
         abort_unless($admin->role === 'admin' && $admin->status->value === 'active', 403);
 
-        return DB::transaction(function () use ($id, $next, $admin) {
+        return DB::transaction(function () use ($id, $next, $admin, $reason) {
             $reference = DB::table('refunds')->find($id);
             abort_unless($reference, 404);
             $payment = DB::table('payments')->where('id', $reference->payment_id)->lockForUpdate()->first();
@@ -132,6 +132,9 @@ class RefundService
                 $this->assertAvailable($payment, (int) $refund->amount, $id);
             }
             $changes = ['status' => $next, 'updated_at' => now()];
+            if ($reason !== null) {
+                $changes['reason'] = $reason;
+            }
             if ($next === 'approved') {
                 $changes['approved_by'] = $admin->id;
             }
@@ -148,7 +151,7 @@ class RefundService
             app(AuditLogger::class)->log(AuditEvent::AU_18, 'refund', $id, $admin, [
                 'event' => 'refund.'.$next, 'from' => $refund->status, 'to' => $next,
                 'amount' => (int) $refund->amount, 'refund_ref' => $refund->refund_ref,
-            ]);
+            ], $reason);
 
             return DB::table('refunds')->find($id);
         });

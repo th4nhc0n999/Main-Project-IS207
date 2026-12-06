@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Services\MomoSandboxService;
 use App\Services\PaymentGatewayService;
 use App\Services\VietQrDemo;
+use App\Support\SimulationAccess;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -21,13 +22,9 @@ class PaymentController extends Controller
 {
     public function start(PaymentRequest $request, PaymentGatewayService $gateway, MomoSandboxService $momo)
     {
-        $this->simulationOnly();
         $data = $request->validated();
-        $usesMomo = array_key_exists($data['method'], MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled');
-        if ($usesMomo) {
-            $momo->assertConfigured();
-        }
         $transaction = $gateway->start($data['booking_id'], $data['method'], $request->user());
+        $usesMomo = MomoSandboxService::isMomo($transaction);
         $payload = (new PaymentResource($transaction))->resolve($request);
         $description = 'MEDSI '.$transaction->booking_code;
         $payload['payment_description'] = $description;
@@ -44,10 +41,13 @@ class PaymentController extends Controller
                 $payload['qr_format'] = str_starts_with($qr, 'momo://') ? 'momo_deeplink' : 'provider_qr';
             }
 
-            return response()->json(['success' => true, 'message' => $payload['needs_query']
-                ? 'Giao dịch cần truy vấn kết quả từ MoMo.' : 'Đã tạo trang thanh toán MoMo sandbox.', 'data' => $payload]);
+            return response()->json(['success' => true, 'message' => ($payload['status'] ?? '') === 'failed'
+                ? 'MoMo chưa tạo được giao dịch. Bạn có thể thử lại hoặc đổi phương thức trong hạn.'
+                : ($payload['needs_query'] ? 'Giao dịch cần truy vấn kết quả từ MoMo.' : 'Đã tạo trang thanh toán MoMo sandbox.'), 'data' => $payload]);
         }
-        $payload['simulation'] = true;
+        $payload['provider'] = 'simulator';
+        $payload['simulation'] = SimulationAccess::allowed();
+        $payload['can_cancel_simulation'] = $transaction->status === 'pending';
         if ($data['method'] === 'qr_pay') {
             $qr = VietQrDemo::payload((int) $transaction->amount, $description);
             $payload['recipient'] = ['bank_bin' => VietQrDemo::BANK_BIN, 'account' => VietQrDemo::ACCOUNT];
@@ -88,6 +88,13 @@ class PaymentController extends Controller
             $transaction->transaction_code, (int) $transaction->amount, $data['status']));
     }
 
+    public function cancelSimulation(PaymentRequest $request, string $code, PaymentGatewayService $gateway)
+    {
+        // Retiring a synthetic attempt collects no money and remains available
+        // to its owner after simulation has been disabled.
+        return $this->result($request, $gateway->cancelSimulation($code, $request->user()));
+    }
+
     public function transaction(PaymentRequest $request, string $code)
     {
         $transaction = DB::table('payment_transactions')->where('transaction_code', $code)->first();
@@ -107,8 +114,6 @@ class PaymentController extends Controller
         $data = $request->validated();
 
         abort_if(str_starts_with($data['transaction_code'], 'MOMO-'), 403, 'Giao dịch MoMo phải dùng IPN MoMo.');
-        $payment = DB::table('payments')->where('booking_id', $data['booking_id'])->first();
-        abort_if($payment && array_key_exists($payment->method ?? '', MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled'), 403, 'Phương thức MoMo cần IPN MoMo.');
 
         return $this->result($request, $gateway->callback($data['booking_id'],
             $data['transaction_code'], $data['amount'], $data['status']));
@@ -142,11 +147,7 @@ class PaymentController extends Controller
 
     private function simulationOnly(): void
     {
-        abort_unless(
-            app()->environment(['local', 'testing']) || config('payment.demo_gateway.enabled'),
-            403,
-            'Chỉ dùng cổng giả lập trong môi trường thử nghiệm.'
-        );
+        SimulationAccess::ensureAllowed();
     }
 
     private function result(PaymentRequest $request, object $result)

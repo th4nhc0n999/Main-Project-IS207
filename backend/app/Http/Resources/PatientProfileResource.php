@@ -31,6 +31,11 @@ class PatientProfileResource extends JsonResource
             'guardian_phone' => $isOwnerForEdit ? $this->guardian_phone : DataMasker::maskPhone($this->guardian_phone),
             'guardian_relationship' => $this->guardian_relationship,
             'is_default' => (bool) $this->is_default,
+            ...($isOwnerForEdit ? [
+                'province' => $this->province, 'district' => $this->district, 'ward' => $this->ward,
+                'address' => $this->address, 'ethnicity' => $this->ethnicity,
+                'occupation' => $this->occupation, 'email' => $this->email,
+            ] : []),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

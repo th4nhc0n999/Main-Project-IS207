@@ -6,6 +6,7 @@ use App\Enums\BookingStatus;
 use App\Services\BookingReadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class BookingHistoryController extends Controller
@@ -26,18 +27,22 @@ class BookingHistoryController extends Controller
                 'closed' => ['cancelled', 'expired', 'rejected', 'no_show'],
             });
         }
-        if (isset($data['status']) && $data['status'] !== 'all') {
-            $query->where('b.status', $data['status']);
-        }
         if (isset($data['q']) && trim($data['q']) !== '') {
             $term = '%'.addcslashes(trim($data['q']), '%_\\').'%';
             $query->where(fn ($query) => $query->where('t.ticket_code', 'like', $term)->orWhere('b.code', 'like', $term)
                 ->orWhere('h.name', 'like', $term)->orWhere('d.name', 'like', $term));
         }
+        // Counts use the same owner/tab/search scope, before the selected status and pagination.
+        $counts = (clone $query)->select('b.status', DB::raw('COUNT(*) as count'))->groupBy('b.status')->pluck('count', 'b.status');
+        if (isset($data['status']) && $data['status'] !== 'all') {
+            $query->where('b.status', $data['status']);
+        }
         $page = $query->orderByDesc('s.work_date')->orderByDesc('b.id')->paginate($data['per_page'] ?? 20);
 
         return response()->json([
+            'server_time' => now()->toIso8601String(),
             'data' => $page->getCollection()->map(fn ($row) => $read->serialize($row)),
+            'counts' => $counts,
             'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
     }

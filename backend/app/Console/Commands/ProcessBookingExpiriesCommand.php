@@ -30,12 +30,12 @@ class ProcessBookingExpiriesCommand extends Command
     {
         $this->info('Starting MedSi booking expiry processing...');
 
-        $job = new ProcessBookingExpiriesJob();
+        $job = new ProcessBookingExpiriesJob;
         $result = $job->handle($stateMachine, $auditLogger);
+        $this->info('MoMo reconciliation queries: '.$result['momo_queries']);
 
         $this->info("Completed: Expired holds (T03): {$result['expired_holds']}, Expired approvals (T07): {$result['expired_approvals']}, No-show eligible: {$result['no_show_eligible']}");
 
         return Command::SUCCESS;
     }
 }
-

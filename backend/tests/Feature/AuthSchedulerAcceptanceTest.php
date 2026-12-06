@@ -17,6 +17,7 @@ use App\Services\Admin\RefundAdminService;
 use App\Services\Admin\SlotService;
 use App\Services\AuditLogger;
 use App\Services\BookingStateMachine;
+use App\Services\PaymentGatewayService;
 use App\Services\RefundService;
 use App\Services\TicketQrService;
 use Illuminate\Support\Facades\DB;
@@ -302,23 +303,15 @@ class AuthSchedulerAcceptanceTest extends TestCase
         return $booking;
     }
 
-    public function test_store_pay_is_hospital_only_and_confirmation_is_idempotent(): void
+    public function test_hospital_online_confirmation_preserves_ticket_claims(): void
     {
-        $doctorBooking = $this->booking();
-        Sanctum::actingAs(User::findOrFail($doctorBooking->user_id));
-        $this->postJson('/api/payments/bookings/'.$doctorBooking->id.'/store-pay')->assertUnprocessable();
         $booking = $this->hospitalBooking();
-        Sanctum::actingAs(User::findOrFail($booking->user_id));
-        $this->postJson('/api/payments/bookings/'.$booking->id.'/store-pay')->assertOk();
-        $this->assertSame(today()->addDay()->setTime(8, 30)->timestamp, $booking->refresh()->hold_expires_at->timestamp);
-        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertForbidden();
-        Sanctum::actingAs(User::factory()->admin()->create());
-        $this->travelTo(today()->addDay()->setTime(8, 29));
-        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertOk();
-        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertOk();
+        $patient = User::findOrFail($booking->user_id);
+        config(['payment.demo_gateway.enabled' => true]);
+        $gateway = app(PaymentGatewayService::class);
+        $transaction = $gateway->start($booking->id, 'qr_pay', $patient);
+        $gateway->callback($booking->id, $transaction->transaction_code, (int) $transaction->amount, 'success');
         $this->assertSame('confirmed', $booking->refresh()->status->value);
-        $this->assertSame(1, DB::table('payment_transactions')->where('transaction_code', 'COUNTER-BOOKING-'.$booking->id)->count());
-        $this->assertSame(1, Ticket::where('booking_id', $booking->id)->count());
         $token = Ticket::where('booking_id', $booking->id)->value('qr_token');
         app(TicketQrService::class)->verify($token);
         $claims = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')));
@@ -326,17 +319,14 @@ class AuthSchedulerAcceptanceTest extends TestCase
         $this->assertSame($booking->slot->specialty_id, $claims->spid);
     }
 
-    public function test_store_pay_rejects_cutoff_and_expiry_releases_once(): void
+    public function test_retired_counter_endpoints_cannot_create_or_confirm_collections(): void
     {
         $booking = $this->hospitalBooking();
         Sanctum::actingAs(User::findOrFail($booking->user_id));
-        $this->postJson('/api/payments/bookings/'.$booking->id.'/store-pay')->assertOk();
-        $this->travelTo($booking->refresh()->hold_expires_at);
+        $this->postJson('/api/payments/bookings/'.$booking->id.'/store-pay')->assertNotFound();
         Sanctum::actingAs(User::factory()->admin()->create());
-        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertUnprocessable();
-        $this->assertSame(1, $this->runJob()['expired_holds']);
-        $this->assertSame(0, $this->runJob()['expired_holds']);
-        $this->assertSame(0, $booking->slot->refresh()->booked_count);
+        $this->postJson('/api/admin/bookings/'.$booking->id.'/confirm-store-pay')->assertNotFound();
+        $this->assertSame(0, DB::table('payment_transactions')->where('payment_id', $booking->payment->id)->count());
     }
 
     public function test_demo_payment_uses_real_fee_and_never_extends_expired_hold(): void

@@ -4,25 +4,37 @@ namespace Database\Seeders;
 
 use App\Models\Doctor;
 use App\Models\Hospital;
-use App\Models\Slot;
 use App\Models\Specialty;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class SlotSeeder extends Seeder
 {
     public function run(): void
     {
         $today = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
+        $slots = [];
+        // Every seeded doctor must be bookable, not just doctor #1.
+        foreach (Doctor::query()->get() as $doctor) {
+            for ($i = 1; $i <= 7; $i++) {
+                foreach (['08:00:00' => '08:30:00', '08:30:00' => '09:00:00'] as $start => $end) {
+                    $slots[] = ['owner_type' => 'doctor', 'owner_id' => $doctor->id,
+                        'specialty_id' => $doctor->specialty_id, 'work_date' => $today->addDays($i)->toDateString(),
+                        'start_time' => $start, 'end_time' => $end, 'capacity' => 1, 'booked_count' => 0, 'status' => 'available'];
+                }
+            }
+        }
+
         $specialtyCardio = Specialty::where('code', 'CK03')->first();
         $doctor1 = Doctor::find(1); // BS An (Tim mạch - Chợ Rẫy)
         $hospitalChoRay = Hospital::find(1);
 
         if (! $specialtyCardio || ! $doctor1 || ! $hospitalChoRay) {
+            $this->persist($slots);
+
             return;
         }
-
-        $slots = [];
 
         // -------------------------------------------------------------
         // 1. Slot ĐÃ QUA trong quá khứ (past) phục vụ kiểm thử E12 (quá giờ bắt đầu 15p)
@@ -84,8 +96,8 @@ class SlotSeeder extends Seeder
             'work_date' => $tomorrow->toDateString(),
             'start_time' => '08:30:00',
             'end_time' => '09:00:00',
-            'capacity' => 3,
-            'booked_count' => 2,
+            'capacity' => 1,
+            'booked_count' => 0,
             'status' => 'available',
         ];
 
@@ -123,8 +135,8 @@ class SlotSeeder extends Seeder
             'work_date' => $tomorrow->toDateString(),
             'start_time' => '10:00:00',
             'end_time' => '10:30:00',
-            'capacity' => 5,
-            'booked_count' => 1,
+            'capacity' => 1,
+            'booked_count' => 0,
             'status' => 'available',
         ];
 
@@ -201,18 +213,17 @@ class SlotSeeder extends Seeder
             ];
         }
 
-        foreach ($slots as $item) {
-            Slot::updateOrCreate(
-                [
-                    'owner_type' => $item['owner_type'],
-                    'owner_id' => $item['owner_id'],
-                    'specialty_id' => $item['specialty_id'],
-                    'work_date' => $item['work_date'],
-                    'start_time' => $item['start_time'],
-                ],
-                $item
-            );
+        $this->persist($slots);
+    }
+
+    private function persist(array $slots): void
+    {
+        if (! $slots) {
+            return;
         }
+        $timestamp = now();
+        // On duplicate natural keys the owner is unchanged: never reset reservations/status/capacity.
+        DB::table('slots')->upsert(array_map(fn ($slot) => $slot + ['created_at' => $timestamp, 'updated_at' => $timestamp], $slots),
+            ['owner_type', 'owner_id', 'specialty_id', 'work_date', 'start_time'], ['owner_id']);
     }
 }
-

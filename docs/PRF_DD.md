@@ -31,3 +31,11 @@ S4-25; 03/12/2026. Nguồn gốc: mục PRF_DD/PRF_LEGAL/BR-PRF trong “Medsi_T
 [Luật 15/2023/QH15](https://xaydungchinhsach.chinhphu.vn/toan-van-luat-15-2023-qh15-kham-benh-chua-benh-119231127164453959.htm), ban hành 09/01/2023, hiệu lực 01/01/2024: khoản 3 Điều 15 quy định việc thực hiện quyền của người bệnh chưa thành niên thông qua người đại diện hoặc người có trách nhiệm của cơ sở; khoản 2 Điều 69 yêu cầu lưu giữ, giữ bí mật hồ sơ bệnh án theo pháp luật lưu trữ. Các điều này không tự xác lập mốc 16 tuổi hay số năm giữ hồ sơ đặt lịch MedSi. Ngưỡng 16 vẫn là tham số baseline chờ kiểm chứng; không tự đổi thành kết luận pháp lý. MedSi không quản lý bệnh án trong Sprint 4 nên không áp thời hạn bệnh án sang hồ sơ đăng ký. Cần chủ sản phẩm xác nhận phạm vi pháp lý và chính sách lưu trữ trước dùng dữ liệu thật.
 
 [Phỏng vấn và phần còn thiếu](SPRINT4_INTERVIEWS.md). Kiểm chứng code: E15, E17 và DataMaskerPrivacyTest.
+
+## Mở rộng được yêu cầu ngày 05/12/2026 — lựa chọn 2
+
+Người giao việc yêu cầu lưu đầy đủ các ô đang có trên form. Bổ sung 7 cột nullable: province/district/ward VARCHAR(150), address VARCHAR(500), ethnicity VARCHAR(100), occupation VARCHAR(150), email VARCHAR(254). Các trường đều tùy chọn; địa chỉ không có dấu bắt buộc. Không thêm district_id hoặc thay đổi CCCD thành bắt buộc. Thay đổi này mở rộng bản đối chiếu 03/12 phía trên bằng [schema vật lý v1.2](medsi_schema_v1.2.sql), migration riêng giữ dữ liệu cũ.
+
+API kiểm tra tỉnh → huyện → xã bằng snapshot [Province Open API v1](https://provinces.open-api.vn/), danh mục ba cấp trước 07/2025, được ghi rõ trên form; không coi là danh mục hiện hành. Đổi tỉnh/huyện phải xóa lựa chọn cấp dưới. Không gửi dữ liệu hồ sơ tới nhà cung cấp danh mục; backend dùng JSON trong resources/data.
+
+Các trường mới chỉ trả đủ khi chủ hồ sơ dùng mode=edit; không tự thêm vào snapshot đặt lịch hoặc nested model serialization. Audit cập nhật chỉ ghi tên trường liên hệ thay đổi, không ghi nguyên địa chỉ/email/dân tộc/nghề nghiệp. Đồng thuận, role và kiểm tra chủ sở hữu giữ nguyên. [Bàn giao và bằng chứng](FIX_DAT_LICH_HANDOFF.md).

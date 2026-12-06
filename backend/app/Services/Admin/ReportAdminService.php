@@ -26,7 +26,7 @@ class ReportAdminService
             'no_show' => 'Vắng mặt không đến',
         ];
 
-        $query = Booking::query();
+        $query = DB::table('bookings');
 
         if ($fromDate) {
             $query->whereDate('created_at', '>=', $fromDate);
@@ -40,11 +40,11 @@ class ReportAdminService
             ->pluck('total', 'status')
             ->toArray();
 
-        $totalBookings = array_sum($rawCounts);
+        $totalBookings = (int) array_sum($rawCounts);
 
         $details = [];
         foreach ($allStatuses as $statusKey => $statusLabel) {
-            $count = $rawCounts[$statusKey] ?? 0;
+            $count = (int) ($rawCounts[$statusKey] ?? 0);
             $percent = $totalBookings > 0 ? round(($count / $totalBookings) * 100, 2) : 0;
 
             $details[] = [
