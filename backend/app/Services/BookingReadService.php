@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\Bkd\SensitiveData;
 use App\Support\SimulationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -63,6 +64,8 @@ class BookingReadService
         return [
             'id' => $row->id, 'code' => $row->code, 'user_id' => $row->user_id,
             'booking_type' => $row->booking_type, 'status' => $row->status,
+            'cancel_reason' => SensitiveData::maskText($row->cancel_reason),
+            'reject_reason' => SensitiveData::maskText($row->reject_reason),
             'patient_profile_id' => $row->patient_profile_id, 'patient_snapshot' => $snapshot,
             'doctor_id' => $row->doctor_id, 'doctor_name' => $row->doctor_name,
             'hospital_id' => $row->hospital_id, 'hospital_name' => $row->hospital_name,
