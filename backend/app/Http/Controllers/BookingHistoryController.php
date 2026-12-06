@@ -39,9 +39,21 @@ class BookingHistoryController extends Controller
         }
         $page = $query->orderByDesc('s.work_date')->orderByDesc('b.id')->paginate($data['per_page'] ?? 20);
 
+        $notices = $read->query($request->user())
+            ->where('b.user_id', $request->user()->id)
+            ->where(function ($q) {
+                $q->where(fn ($sub) => $sub->where('b.status', 'cancelled')->whereIn('cu.role', ['admin', 'doctor']))
+                    ->orWhere('b.status', 'rejected');
+            })
+            ->orderByRaw('COALESCE(b.cancelled_at, b.decided_at, b.updated_at) DESC')
+            ->limit(5)
+            ->get()
+            ->map(fn ($row) => $read->serialize($row));
+
         return response()->json([
             'server_time' => now()->toIso8601String(),
             'data' => $page->getCollection()->map(fn ($row) => $read->serialize($row)),
+            'notices' => $notices,
             'counts' => $counts,
             'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);

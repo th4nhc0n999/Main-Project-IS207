@@ -21,7 +21,13 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
+  ACTOR_ROLE_LABELS,
   BOOKING_STATUS_META,
+  BOOKING_TYPE_LABELS,
+  CANCEL_REASON_LABELS,
+  PAYMENT_STATUS_META,
+  REFUND_STATUS_META,
+  TICKET_STATUS_META,
   formatDateTimeVN,
   formatDateVN,
   formatVnd,
@@ -161,9 +167,9 @@ function AdminBookingsContent() {
 
   const handleOverrideAction = async (booking, actionType) => {
     const promptLabels = {
-      check_in: `Nhập lý do ghi nhận tiếp nhận (check-in) thủ công cho lịch #${booking.code}:`,
-      complete: `Nhập lý do xác nhận hoàn thành khám cho lịch #${booking.code}:`,
-      cancel: `Nhập lý do hủy lịch #${booking.code}:`,
+      check_in: `Nhập lý do ghi nhận tiếp nhận thủ công cho lịch hẹn #${booking.code}:`,
+      complete: `Nhập lý do xác nhận hoàn thành khám cho lịch hẹn #${booking.code}:`,
+      cancel: `Nhập lý do hủy lịch hẹn #${booking.code}:`,
     }
     const reason = window.prompt(promptLabels[actionType] || "Nhập lý do thực hiện thao tác:")?.trim()
     if (!reason) return
@@ -195,7 +201,7 @@ function AdminBookingsContent() {
     setBusyId(booking.id)
     setFeedback(null)
     try {
-      const res = await adminApi.demoSimulatePayment(booking.id, "Admin xác nhận thanh toán trực tiếp")
+      const res = await adminApi.demoSimulatePayment(booking.id, "Quản trị viên xác nhận thanh toán trực tiếp")
       setFeedback({
         type: "success",
         text: res?.message || `Đã xác nhận thanh toán cho lịch #${booking.code}.`,
@@ -215,11 +221,11 @@ function AdminBookingsContent() {
       const res = await adminApi.demoOverrideDecision(
         booking.id,
         "approve",
-        "Admin duyệt lịch khám"
+        "Quản trị viên duyệt lịch khám"
       )
       setFeedback({
         type: "success",
-        text: res?.message || `Đã duyệt lịch #${booking.code} sang confirmed.`,
+        text: res?.message || `Đã duyệt lịch #${booking.code} sang trạng thái Đã xác nhận.`,
       })
       setRevision((r) => r + 1)
     } catch (err) {
@@ -238,7 +244,7 @@ function AdminBookingsContent() {
       const res = await adminApi.demoOverrideDecision(
         rejectModal.id,
         "reject",
-        rejectReason.trim() || "Admin từ chối lịch khám"
+        rejectReason.trim() || "Quản trị viên từ chối lịch khám"
       )
       setFeedback({
         type: "success",
@@ -263,7 +269,7 @@ function AdminBookingsContent() {
       const res = await adminApi.confirmNoShow(noShowModal.id, noShowReason.trim())
       setFeedback({
         type: "success",
-        text: res?.message || `Đã xác nhận ghi vắng (no_show) cho lịch #${noShowModal.code}.`,
+        text: res?.message || `Đã xác nhận ghi nhận vắng mặt cho lịch #${noShowModal.code}.`,
       })
       setNoShowModal(null)
       setRevision((r) => r + 1)
@@ -292,10 +298,11 @@ function AdminBookingsContent() {
         complaintNotes.trim()
       )
       const createdRefund = res?.data?.refund
+      const refundStatusLabel = REFUND_STATUS_META[createdRefund?.status]?.label || "Chờ xử lý"
       setFeedback({
         type: "success",
         text: createdRefund
-          ? `Đã chấp nhận khiếu nại #${complaintModal.code} và tạo yêu cầu hoàn ${formatVnd(createdRefund.amount)} (trạng thái: ${createdRefund.status}).`
+          ? `Đã chấp nhận khiếu nại #${complaintModal.code} và tạo yêu cầu hoàn ${formatVnd(createdRefund.amount)} (trạng thái: ${refundStatusLabel}).`
           : `Đã từ chối khiếu nại lịch #${complaintModal.code}.`,
         linkToRefunds: Boolean(createdRefund),
       })
@@ -434,7 +441,7 @@ function AdminBookingsContent() {
                   <Input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Tìm mã booking, tên bệnh nhân, SĐT, bác sĩ/bệnh viện, mã vé…"
+                    placeholder="Tìm mã lịch hẹn, tên bệnh nhân, SĐT, bác sĩ/bệnh viện, mã phiếu…"
                     className="pl-9"
                   />
                 </div>
@@ -486,7 +493,7 @@ function AdminBookingsContent() {
                               </div>
                               {b.ticket?.ticket_code && (
                                 <div className="text-xs font-mono text-sage-700">
-                                  Vé: {b.ticket.ticket_code} ({b.ticket.status})
+                                  Vé: {b.ticket.ticket_code} ({TICKET_STATUS_META[b.ticket.status]?.label || b.ticket.status})
                                 </div>
                               )}
                             </td>
@@ -513,7 +520,9 @@ function AdminBookingsContent() {
                               <div className="font-bold text-slate-900">
                                 {b.payment ? formatVnd(b.payment.total_amount) : "—"}
                               </div>
-                              <div className="text-slate-500 font-mono">{b.payment?.status || "chưa tạo"}</div>
+                              <div className="text-slate-500">
+                                {PAYMENT_STATUS_META[b.payment?.status]?.label || "Chưa tạo"}
+                              </div>
                             </td>
 
                             <td className="py-4 px-4">
@@ -641,7 +650,7 @@ function AdminBookingsContent() {
                   <div>
                     <CardTitle className="text-lg">1. Lịch Hẹn Đủ Điều Kiện Ghi Vắng</CardTitle>
                     <CardDescription>
-                      Lịch bác sĩ đã qua giờ bắt đầu &gt;15 phút hoặc lịch bệnh viện đã qua giờ kết thúc &gt;120 phút nhưng chưa quét QR check-in.
+                      Lịch bác sĩ đã qua giờ bắt đầu &gt;15 phút hoặc lịch bệnh viện đã qua giờ kết thúc &gt;120 phút nhưng chưa quét mã QR tiếp nhận.
                     </CardDescription>
                   </div>
                   <Badge variant={eligibleNoShows.length > 0 ? "warning" : "secondary"}>
@@ -711,16 +720,16 @@ function AdminBookingsContent() {
                   <div>
                     <CardTitle className="text-lg">2. Tiếp Nhận & Xử Lý Khiếu Nại Vắng Mặt</CardTitle>
                     <CardDescription>
-                      Chấp nhận khiếu nại sẽ tạo yêu cầu hoàn 100% phí khám ở trạng thái <code>approved</code> để giải ngân bên Console Hoàn tiền.
+                      Chấp nhận khiếu nại sẽ tạo yêu cầu hoàn 100% phí khám ở trạng thái Đã duyệt để giải ngân bên mục Hoàn tiền.
                     </CardDescription>
                   </div>
-                  <Badge variant="secondary">{noShowBookings.length} lịch no_show</Badge>
+                  <Badge variant="secondary">{noShowBookings.length} lịch vắng mặt</Badge>
                 </div>
               </CardHeader>
               <CardContent>
                 {noShowBookings.length === 0 ? (
                   <p className="text-sm text-slate-500 py-6 text-center">
-                    Chưa có lịch nào đang ở trạng thái <code>no_show</code>.
+                    Chưa có lịch nào đang ở trạng thái Vắng mặt.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -740,7 +749,7 @@ function AdminBookingsContent() {
                             <td className="py-3.5 px-4">
                               <div className="font-mono font-bold">{b.code}</div>
                               <div className="text-xs text-slate-500">
-                                Vé: {b.ticket?.ticket_code || "—"} ({b.ticket?.status || "expired"})
+                                Vé: {b.ticket?.ticket_code || "—"} ({TICKET_STATUS_META[b.ticket?.status]?.label || "Hết hạn"})
                               </div>
                             </td>
                             <td className="py-3.5 px-4">{getPatientName(b)}</td>
@@ -784,7 +793,7 @@ function AdminBookingsContent() {
             </div>
             <div className="text-sm space-y-2 text-slate-700">
               <div><strong>Bệnh nhân:</strong> {getPatientName(detailBooking)} ({getPatientPhone(detailBooking)})</div>
-              <div><strong>Loại lịch:</strong> {detailBooking.booking_type}</div>
+              <div><strong>Loại lịch:</strong> {BOOKING_TYPE_LABELS[detailBooking.booking_type] || "Đặt khám"}</div>
               <div><strong>Nơi khám:</strong> {getProviderLabel(detailBooking)}</div>
               <div>
                 <strong>Ca khám:</strong>{" "}
@@ -792,15 +801,50 @@ function AdminBookingsContent() {
                   ? `${formatDateVN(detailBooking.slot.work_date)} (${String(detailBooking.slot.start_time).slice(0, 5)}–${String(detailBooking.slot.end_time).slice(0, 5)})`
                   : "—"}
               </div>
-              <div><strong>Mã vé:</strong> {detailBooking.ticket?.ticket_code || "Chưa phát hành"} ({detailBooking.ticket?.status || "—"})</div>
+              <div>
+                <strong>Mã phiếu:</strong>{" "}
+                {detailBooking.ticket?.ticket_code
+                  ? `${detailBooking.ticket.ticket_code} (${TICKET_STATUS_META[detailBooking.ticket.status]?.label || detailBooking.ticket.status})`
+                  : "Chưa phát hành"}
+              </div>
               <div>
                 <strong>Thanh toán:</strong>{" "}
                 {detailBooking.payment
-                  ? `${formatVnd(detailBooking.payment.total_amount)} (Đã thu: ${formatVnd(detailBooking.payment.received_amount)} / Đã hoàn: ${formatVnd(detailBooking.payment.refunded_amount)} — ${detailBooking.payment.status})`
+                  ? `${formatVnd(detailBooking.payment.total_amount)} (Đã thu: ${formatVnd(detailBooking.payment.received_amount)} / Đã hoàn: ${formatVnd(detailBooking.payment.refunded_amount)} — ${PAYMENT_STATUS_META[detailBooking.payment.status]?.label || detailBooking.payment.status})`
                   : "Chưa có giao dịch"}
               </div>
               <div><strong>Ngày tạo:</strong> {formatDateTimeVN(detailBooking.created_at)}</div>
               {detailBooking.symptoms && <div><strong>Triệu chứng:</strong> {detailBooking.symptoms}</div>}
+              {(detailBooking.status === "cancelled" || detailBooking.cancel_reason || detailBooking.cancelled_at) && (
+                <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/70 p-3 space-y-1 text-rose-950">
+                  <div className="text-xs font-bold uppercase tracking-wider text-rose-700">Thông tin hủy lịch</div>
+                  <div>
+                    <strong>Người thực hiện hủy:</strong>{" "}
+                    {detailBooking.cancelled_by_user
+                      ? `${ACTOR_ROLE_LABELS[detailBooking.cancelled_by_user.role] || "Hệ thống"}${detailBooking.cancelled_by_user.name ? ` (${detailBooking.cancelled_by_user.name})` : ""}`
+                      : "Hệ thống"}
+                  </div>
+                  {detailBooking.cancel_reason_code && (
+                    <div>
+                      <strong>Nhóm nguyên nhân:</strong>{" "}
+                      {CANCEL_REASON_LABELS[detailBooking.cancel_reason_code] || "Khác"}
+                    </div>
+                  )}
+                  <div><strong>Lý do hủy:</strong> {detailBooking.cancel_reason || "Không có ghi chú"}</div>
+                  {detailBooking.cancelled_at && (
+                    <div><strong>Thời điểm hủy:</strong> {formatDateTimeVN(detailBooking.cancelled_at)}</div>
+                  )}
+                </div>
+              )}
+              {(detailBooking.status === "rejected" || detailBooking.reject_reason) && (
+                <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/70 p-3 space-y-1 text-orange-950">
+                  <div className="text-xs font-bold uppercase tracking-wider text-orange-700">Thông tin từ chối</div>
+                  <div><strong>Lý do từ chối:</strong> {detailBooking.reject_reason || "Không có ghi chú"}</div>
+                  {detailBooking.decided_at && (
+                    <div><strong>Thời điểm xử lý:</strong> {formatDateTimeVN(detailBooking.decided_at)}</div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex justify-end">
               <Button type="button" onClick={() => setDetailBooking(null)}>Đóng</Button>
@@ -843,7 +887,7 @@ function AdminBookingsContent() {
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
             <h2 className="text-lg font-bold text-slate-900">Xác Nhận Ghi Vắng #{noShowModal.code}</h2>
             <p className="text-sm text-slate-600">
-              Hệ thống sẽ chuyển lịch sang <code>no_show</code>, hủy phiếu khám sang <code>expired</code> và áp dụng hoàn <strong>0 ₫</strong>.
+              Hệ thống sẽ chuyển lịch sang trạng thái <strong>Vắng mặt</strong>, hủy phiếu khám sang <strong>Hết hạn</strong> và áp dụng hoàn <strong>0 ₫</strong>.
             </p>
             <form onSubmit={submitConfirmNoShow} className="space-y-4">
               <div>
@@ -871,10 +915,10 @@ function AdminBookingsContent() {
       {complaintModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Xử Lý Khiếu Nại No-Show #{complaintModal.code}</h2>
+            <h2 className="text-lg font-bold text-slate-900">Xử Lý Khiếu Nại Vắng Mặt #{complaintModal.code}</h2>
             <form onSubmit={submitComplaint} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Quyết định của Admin</label>
+                <label className="text-xs font-semibold text-slate-700 block mb-1.5">Quyết định của quản trị viên</label>
                 <select
                   value={complaintResolution}
                   onChange={(e) => setComplaintResolution(e.target.value)}
