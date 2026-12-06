@@ -63,9 +63,16 @@ export default function Navbar() {
     <div className="header-actions">
       <Link className="browse-link" to="/doctors" aria-current={location.pathname === '/doctors' ? 'page' : undefined}>Tìm nơi khám</Link>
       <BookingSwitch key={location.key} pathname={location.pathname}/>
-      <Link to="/my-bookings" aria-current={location.pathname === '/my-bookings' && !location.search.includes('tab=profiles') ? 'page' : undefined}><CalendarDays size={17}/> Lịch khám</Link>
-      {user && <Link to="/my-bookings?tab=profiles" aria-current={location.pathname === '/my-bookings' && location.search.includes('tab=profiles') ? 'page' : undefined}>Hồ sơ</Link>}
+      {(!user || ['patient', 'admin'].includes(user.role)) && (
+        <Link to="/my-bookings" aria-current={location.pathname === '/my-bookings' && !location.search.includes('tab=profiles') && !location.search.includes('tab=account') ? 'page' : undefined}><CalendarDays size={17}/> Lịch khám</Link>
+      )}
+      {['patient', 'admin'].includes(user?.role) && (
+        <Link to="/my-bookings?tab=profiles" aria-current={location.pathname === '/my-bookings' && location.search.includes('tab=profiles') ? 'page' : undefined}>Hồ sơ</Link>
+      )}
       {user?.role === 'doctor' && <Link to="/doctor/appointments" aria-current={location.pathname === '/doctor/appointments' ? 'page' : undefined}>Lịch tiếp khám</Link>}
+      {['doctor', 'staff'].includes(user?.role) && (
+        <Link to="/my-bookings?tab=account" aria-current={location.pathname === '/my-bookings' && location.search.includes('tab=account') ? 'page' : undefined}>Tài khoản</Link>
+      )}
       {user?.role === 'admin' && <>
         <Link to="/admin/bookings" aria-current={location.pathname === '/admin/bookings' ? 'page' : undefined}>Quản lý lịch</Link>
         <Link to="/admin/refunds" aria-current={location.pathname === '/admin/refunds' ? 'page' : undefined}>Hoàn tiền</Link>

@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import useApi from '@/api/useApi'
 import { createPatientProfile, updatePatientProfile } from '@/api/profileApi'
+import ConsentTermsModal from './ConsentTermsModal'
 
 const fields = ['full_name','phone','dob','gender','province','district','ward','address','identity_card_number','ethnicity','occupation','health_insurance_code','email','relationship','guardian_name','guardian_phone','guardian_relationship']
 const inputClass = 'w-full rounded-lg border border-slate-300 p-2.5 text-sm bg-white focus:border-sage-600 focus:ring-1 focus:ring-sage-600'
@@ -19,6 +20,7 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
   const isEdit = Boolean(initialData?.id)
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(key => [key, initialData?.[key] ?? (key === 'gender' ? 'male' : key === 'relationship' ? 'Bản thân' : '')])))
   const [consent, setConsent] = useState(false)
+  const [termsOpen, setTermsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [errors, setErrors] = useState({})
@@ -88,10 +90,46 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
         {control('guardian_phone','SĐT người giám hộ',{required:child,type:'tel',maxLength:10,pattern:'0[35789][0-9]{8}'})}
         {control('guardian_relationship','Quan hệ với trẻ',{required:child,maxLength:50})}
       </fieldset>}
-      {!isEdit && <label className="flex items-start gap-2 text-sm"><input name="consent_agreed" type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> Tôi đồng ý cho MedSi xử lý dữ liệu hồ sơ để đặt và quản lý lịch khám.</label>}
+      {!isEdit && (
+        <div className="flex items-start gap-2 text-sm">
+          <input
+            id="profile-consent-agreed"
+            name="consent_agreed"
+            type="checkbox"
+            required
+            checked={consent}
+            onChange={(e) => {
+              setConsent(e.target.checked)
+              setErrors((previous) => ({ ...previous, consent_agreed: null }))
+            }}
+            disabled={busy}
+            className="mt-1 shrink-0"
+          />
+          <label htmlFor="profile-consent-agreed" className="leading-relaxed text-slate-700">
+            Tôi đã đọc và đồng ý với{' '}
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="font-semibold text-sage-700 underline underline-offset-2 hover:text-sage-900"
+            >
+              Điều khoản sử dụng và Chính sách xử lý dữ liệu cá nhân (v1.0)
+            </button>{' '}
+            để MedSi xử lý dữ liệu hồ sơ phục vụ đặt và quản lý lịch khám.
+          </label>
+        </div>
+      )}
       {inlineError('consent_agreed')}
       <footer className="flex justify-end gap-3 border-t pt-4"><button type="button" onClick={onClose} disabled={busy} className="rounded border px-4 py-2">Hủy</button><button disabled={busy || !settings} className="rounded bg-sage-800 px-4 py-2 text-white">{busy ? 'Đang lưu…' : 'Lưu hồ sơ'}</button></footer>
       </form>
+      <ConsentTermsModal
+        isOpen={termsOpen}
+        onClose={() => setTermsOpen(false)}
+        onAgree={() => {
+          setConsent(true)
+          setErrors((previous) => ({ ...previous, consent_agreed: null }))
+          setTermsOpen(false)
+        }}
+      />
     </section>
   </div>
 }

@@ -75,6 +75,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/first-login-change-password', [AuthController::class, 'firstLoginChangePassword']);
     });
+    Route::put('/user', [AuthController::class, 'updateAccount']);
 
     // Phân hệ Hồ sơ bệnh nhân (Sprint 4: S4-20..25)
     Route::post('patient-profiles/{id}/restore', [PatientProfileController::class, 'restore']);

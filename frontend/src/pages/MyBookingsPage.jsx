@@ -55,7 +55,8 @@ function MyBookingsWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Active main tab: 'bookings' | 'profiles' | 'account'
-  const activeMainTab = searchParams.get("tab") || "bookings"
+  const requestedTab = searchParams.get("tab") || "bookings"
+  const activeMainTab = canManageProfiles ? requestedTab : "account"
   const setMainTab = (tab) => {
     setSearchParams({ tab })
   }
@@ -235,19 +236,21 @@ function MyBookingsWorkspace() {
     setAccountErrorMsg("")
 
     try {
+      const normalizedPhone = accountForm.phone?.trim() || null
       const res = await updateCurrentUser({
-        name: accountForm.name,
-        phone: accountForm.phone,
+        name: accountForm.name.trim(),
+        phone: normalizedPhone,
       })
-      updateUserProfile({
-        name: accountForm.name,
-        phone: accountForm.phone,
+      updateUserProfile(res.user || {
+        name: accountForm.name.trim(),
+        phone: normalizedPhone,
       })
       setAccountDraft({})
       setAccountSuccessMsg(res.message || "Cập nhật thông tin tài khoản thành công!")
       setTimeout(() => setAccountSuccessMsg(""), 4000)
     } catch (err) {
-      setAccountErrorMsg(err.message || "Cập nhật tài khoản thất bại")
+      const errMsg = Object.values(err.errors || {}).flat().join(' ') || err.message || "Cập nhật tài khoản thất bại"
+      setAccountErrorMsg(errMsg)
     } finally {
       setSavingAccount(false)
     }
@@ -306,7 +309,7 @@ function MyBookingsWorkspace() {
                     <div>
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/80 border border-sage-200 text-[11px] font-semibold text-sage-800 shadow-xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {user?.role === "admin" ? "🛡️ Quản trị viên" : "🩺 Bệnh nhân"}
+                        {getRoleLabel(user?.role)}
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">
                         {user?.email || "Chưa cập nhật email"} {user?.phone ? `• ${user.phone}` : ""}
@@ -333,29 +336,60 @@ function MyBookingsWorkspace() {
                   <Badge variant="info" className="text-[10px] py-0.5">
                     {getRoleLabel(user?.role)}
                   </Badge>
-                  <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
-                    Tìm bác sĩ và bệnh viện uy tín.<br />
-                    Chọn thời gian khám phù hợp với bạn.
-                  </p>
+                  {canManageProfiles ? (
+                    <>
+                      <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
+                        Tìm bác sĩ và bệnh viện uy tín.<br />
+                        Chọn thời gian khám phù hợp với bạn.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
+                      Quản lý thông tin tài khoản cá nhân và truy cập màn hình tác nghiệp theo vai trò của bạn.
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link
-                    to="/dat-kham/bac-si"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
-                  >
-                    <Stethoscope className="w-4 h-4" />
-                    <span>Đặt lịch bác sĩ</span>
-                  </Link>
+                {canManageProfiles ? (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Link
+                      to="/dat-kham/bac-si"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                    >
+                      <Stethoscope className="w-4 h-4" />
+                      <span>Đặt lịch bác sĩ</span>
+                    </Link>
 
-                  <Link
-                    to="/dat-kham/benh-vien"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#2d5a27] border border-[#a4b3a1] text-xs sm:text-sm font-semibold shadow-xs transition-all"
-                  >
-                    <Building2 className="w-4 h-4" />
-                    <span>Đặt lịch bệnh viện</span>
-                  </Link>
-                </div>
+                    <Link
+                      to="/dat-kham/benh-vien"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#2d5a27] border border-[#a4b3a1] text-xs sm:text-sm font-semibold shadow-xs transition-all"
+                    >
+                      <Building2 className="w-4 h-4" />
+                      <span>Đặt lịch bệnh viện</span>
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    {user?.role === "doctor" && (
+                      <Link
+                        to="/doctor/appointments"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                      >
+                        <Stethoscope className="w-4 h-4" />
+                        <span>Lịch tiếp khám của tôi</span>
+                      </Link>
+                    )}
+                    {user?.role === "staff" && (
+                      <Link
+                        to="/check-in"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                        <span>Màn hình tiếp nhận QR</span>
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Image column */}
@@ -371,7 +405,7 @@ function MyBookingsWorkspace() {
 
           {/* Navigation Tabs (All on the same page) */}
           <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-slate-100 scrollbar-none">
-            <button
+            {canManageProfiles && <button
               onClick={() => setMainTab("bookings")}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                 activeMainTab === "bookings"
@@ -386,7 +420,7 @@ function MyBookingsWorkspace() {
               }`}>
                 {bookings.length}
               </span>
-            </button>
+            </button>}
 
             {canManageProfiles && <button
               onClick={() => setMainTab("profiles")}
