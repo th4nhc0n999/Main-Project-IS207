@@ -31,7 +31,8 @@ class PaymentBugRegressionTest extends TestCase
         $this->assertSame('mysql', DB::connection()->getDriverName());
         $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());
         $this->travelTo(now()->setDate(2026, 12, 5)->setTime(9, 0));
-        config(['payment.demo_gateway.enabled' => true, 'medsi.qr_secret' => str_repeat('payment-regression-', 3)]);
+        config(['payment.demo_gateway.enabled' => true, 'payment.momo.enabled' => false,
+            'medsi.qr_secret' => str_repeat('payment-regression-', 3)]);
         Http::preventStrayRequests();
     }
 
@@ -366,5 +367,147 @@ class PaymentBugRegressionTest extends TestCase
         $this->postJson('/api/hospital-bookings/'.$booking->id.'/cancel', ['reason' => 'Bận'])->assertUnprocessable()
             ->assertJsonPath('code', 'CANCELLATION_WINDOW_CLOSED')->assertJsonStructure(['server_time', 'cancellation_cutoff']);
         $this->assertSame('confirmed', $booking->fresh()->status->value);
+    }
+
+    public function test_13_web_demo_offers_momo_checkout_and_keeps_vietqr_in_the_simulator(): void
+    {
+        $this->momo();
+        $this->app->instance('env', 'production');
+        config(['payment.momo.enabled' => true, 'payment.demo_gateway.enabled' => true]);
+        Http::fake(fn ($request) => Http::response($this->momoResponse($request, 0)
+            + ($request['requestType'] === 'captureWallet' ? ['qrCodeUrl' => 'momo://test-qr'] : [])));
+
+        foreach (['momo' => 'captureWallet', 'atm' => 'payWithATM', 'credit_card' => 'payWithCC'] as $method => $requestType) {
+            $booking = $this->booking();
+            $this->getJson('/api/me/bookings/'.$booking->id)->assertOk()->assertJsonPath('data.payment.can_choose_momo_simulation', true);
+            $response = $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => $method])
+                ->assertOk()->assertJsonPath('data.provider', 'momo_sandbox')->assertJsonPath('data.simulation', false)
+                ->assertJsonPath('data.checkout.payUrl', 'https://test-payment.momo.vn/v2/gateway/pay?test=1');
+            $code = $response->json('data.transaction_code');
+            $this->assertStringStartsWith('MOMO-', $code);
+            if ($method === 'momo') {
+                $response->assertJsonPath('data.qr_format', 'momo_deeplink')->assertJsonStructure(['data' => ['qr_svg']]);
+            }
+            Http::assertSent(fn ($request) => $request['requestType'] === $requestType && $request['orderId'] === $code);
+        }
+
+        $booking = $this->booking();
+        $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'qr_pay'])
+            ->assertOk()->assertJsonPath('data.provider', 'simulator')->assertJsonPath('data.simulation', true)
+            ->assertJsonPath('data.qr_format', 'vietqr')->assertJsonStructure(['data' => ['qr_svg']]);
+        Http::assertSentCount(3);
+    }
+
+    public function test_13_momo_can_switch_to_a_separate_simulation_after_the_gateway_confirms_failure(): void
+    {
+        $this->momo();
+        $this->app->instance('env', 'production');
+        config(['payment.momo.enabled' => true, 'payment.demo_gateway.enabled' => true]);
+        $booking = $this->booking();
+        $start = ['booking_id' => $booking->id, 'method' => 'momo'];
+        $queries = 0;
+        Http::fake(function ($request) use (&$queries) {
+            if (str_ends_with($request->url(), '/query')) {
+                return Http::response($this->momoResponse($request, ++$queries === 1 ? 7000 : 1006));
+            }
+
+            return Http::response($this->momoResponse($request, 0));
+        });
+        $code = $this->postJson('/api/payments/start', $start)->assertOk()->json('data.transaction_code');
+        $this->postJson('/api/payments/simulate', ['transaction_code' => $code, 'status' => 'success'])->assertForbidden();
+        $this->postJson('/api/payments/start', $start + ['mode' => 'simulation'])->assertUnprocessable();
+        $this->postJson('/api/payments/momo/transactions/'.$code.'/query')->assertOk()->assertJsonPath('data.status', 'pending');
+        $this->postJson('/api/payments/start', $start + ['mode' => 'simulation'])->assertUnprocessable();
+        $admin = User::factory()->admin()->create();
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/admin/demo/bookings/'.$booking->id.'/simulate-payment', [])->assertUnprocessable();
+        $this->assertSame(0, (int) $booking->payment->fresh()->received_amount);
+
+        Sanctum::actingAs($booking->user);
+        $this->postJson('/api/payments/momo/transactions/'.$code.'/query')->assertOk()->assertJsonPath('data.status', 'failed');
+        $simulated = $this->postJson('/api/payments/start', $start + ['mode' => 'simulation'])->assertOk()
+            ->assertJsonPath('data.provider', 'simulator')->assertJsonPath('data.simulation', true)
+            ->json('data.transaction_code');
+        $this->assertStringStartsWith('SIM-', $simulated);
+        $this->postJson('/api/payments/simulate', ['transaction_code' => $simulated, 'status' => 'success'])->assertOk();
+        $this->assertSame(220000, (int) $booking->payment->fresh()->received_amount);
+        Http::assertSentCount(3);
+    }
+
+    public function test_13_web_checkout_and_simulation_require_their_own_flags(): void
+    {
+        $this->momo();
+        $this->app->instance('env', 'production');
+        $booking = $this->booking();
+        foreach (['momo', 'atm', 'credit_card', 'qr_pay'] as $method) {
+            $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => $method])->assertForbidden();
+        }
+        Http::assertNothingSent();
+
+        config(['payment.momo.enabled' => true]);
+        $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'momo', 'mode' => 'simulation'])->assertForbidden();
+        $this->getJson('/api/me/bookings/'.$booking->id)->assertOk()->assertJsonPath('data.payment.can_choose_momo_simulation', false);
+        Http::fake(fn ($request) => Http::response($this->momoResponse($request, 0)));
+        $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'momo'])
+            ->assertOk()->assertJsonPath('data.provider', 'momo_sandbox');
+        Http::assertSentCount(1);
+    }
+
+    public function test_14_expired_checkout_without_amount_unlocks_retry_after_create_timeout(): void
+    {
+        $booking = $this->booking();
+        $this->momo();
+        $hold = $booking->hold_expires_at->timestamp;
+        Http::fake(function ($request) {
+            if (str_ends_with($request->url(), '/create')) {
+                throw new ConnectionException('Synthetic timeout');
+            }
+
+            $response = $this->momoResponse($request, 1005);
+            unset($response['amount']);
+
+            return Http::response($response);
+        });
+        $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'momo'])->assertStatus(503);
+        $transaction = DB::table('payment_transactions')->where('payment_id', $booking->payment->id)->first();
+        $this->assertSame('pending', $transaction->status);
+
+        $this->postJson('/api/payments/momo/transactions/'.$transaction->transaction_code.'/query')
+            ->assertOk()->assertJsonPath('data.status', 'failed');
+        $this->assertSame(0, (int) $booking->payment->fresh()->received_amount);
+        $this->postJson('/api/payments/start', ['booking_id' => $booking->id, 'method' => 'qr_pay'])
+            ->assertOk()->assertJsonPath('data.provider', 'simulator')->assertJsonPath('data.status', 'pending');
+        $this->assertSame($hold, $booking->fresh()->hold_expires_at->timestamp);
+        $this->assertSame(2, DB::table('payment_transactions')->where('payment_id', $booking->payment->id)->count());
+    }
+
+    public function test_14_expiry_exception_still_requires_matching_identity_and_rejects_success_without_amount(): void
+    {
+        $booking = $this->booking();
+        $this->momo();
+        $transaction = $this->start($booking, 'momo');
+        $overrides = [];
+        Http::fake(function ($request) use (&$overrides) {
+            $response = $this->momoResponse($request, 1005, 811122);
+            unset($response['amount']);
+
+            return Http::response(array_replace($response, $overrides));
+        });
+
+        foreach ([
+            ['partnerCode' => 'OTHER_PARTNER'],
+            ['orderId' => 'different-order'],
+            ['requestId' => 'different-request'],
+            ['amount' => 1000],
+            ['resultCode' => 0],
+            ['resultCode' => 9000],
+            ['resultCode' => 1000],
+        ] as $overrides) {
+            $this->postJson('/api/payments/momo/transactions/'.$transaction->transaction_code.'/query')
+                ->assertUnprocessable();
+        }
+
+        $this->assertSame('pending', DB::table('payment_transactions')->where('id', $transaction->id)->value('status'));
+        $this->assertSame(0, (int) $booking->payment->fresh()->received_amount);
     }
 }
