@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\UserStatus;
 use App\Models\Booking;
 use App\Models\Slot;
 use App\Models\User;
@@ -52,6 +53,19 @@ class BookingPolicy
         }
 
         return false;
+    }
+
+    public function checkInAtPrivatePractice(User $user, Booking $booking): bool
+    {
+        if ($user->role !== 'doctor' || $user->status !== UserStatus::ACTIVE
+            || $booking->booking_type !== 'doctor' || $booking->hospital_id !== null) {
+            return false;
+        }
+
+        $doctor = $booking->doctor;
+
+        return $doctor !== null && ! $doctor->trashed()
+            && (int) $doctor->user_id === (int) $user->id && $doctor->hospital_id === null;
     }
 
     /**
@@ -146,4 +160,3 @@ class BookingPolicy
         return $hospitalId !== null && (int) $user->hospital_id === (int) $hospitalId;
     }
 }
-

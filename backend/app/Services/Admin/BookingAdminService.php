@@ -26,6 +26,8 @@ class BookingAdminService
             'slot',
             'payment',
             'ticket',
+            'cancelledByUser:id,name,role',
+            'decidedByUser:id,name,role',
         ]);
 
         if (! empty($filters['status'])) {
@@ -68,6 +70,9 @@ class BookingAdminService
             'examType',
             'slot',
             'payment',
+            'ticket',
+            'cancelledByUser:id,name,role',
+            'decidedByUser:id,name,role',
         ])->findOrFail($id);
     }
 

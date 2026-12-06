@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Admin\AdminBookingOverrideController;
 use App\Http\Controllers\Api\Admin\AdminDemoController;
 use App\Http\Controllers\Api\Admin\AdminDoctorController;
+use App\Http\Controllers\Api\Admin\AdminStaffController;
 use App\Http\Controllers\Api\Admin\BookingAdminController;
 use App\Http\Controllers\Api\Admin\DoctorAdminController;
 use App\Http\Controllers\Api\Admin\ExamTypeAdminController;
@@ -121,6 +122,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         // S4-12: Doctor account creation
         Route::post('/doctors/account', [AdminDoctorController::class, 'createDoctorAccount']);
 
+        // Staff account creation (hospital reception)
+        Route::get('/staff', [AdminStaffController::class, 'index']);
+        Route::post('/staff/account', [AdminStaffController::class, 'createStaffAccount']);
+
         // S4-35: Booking manual overrides
         Route::post('/bookings/{id}/cancel', [AdminBookingOverrideController::class, 'cancel']);
         Route::post('/bookings/{id}/check-in', [AdminBookingOverrideController::class, 'manualCheckIn']);
@@ -224,3 +229,7 @@ Route::middleware(ApiBoundary::class)->group(function () {
         });
     });
 });
+
+Route::post('/doctor/bookings/{booking}/check-in', [DoctorBookingController::class, 'checkIn'])
+    ->whereNumber('booking')
+    ->middleware([ApiBoundary::class, Authenticate::class.':sanctum', RequireRole::class.':doctor']);

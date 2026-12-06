@@ -146,7 +146,7 @@ function AdminReportsContent() {
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-4 sm:p-5">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
                 <div>
                   <label htmlFor="report-from-date" className="text-xs font-semibold text-slate-600 flex items-center gap-1.5 mb-1.5">
                     <CalendarRange className="w-3.5 h-3.5 text-sage-600" />
@@ -170,22 +170,6 @@ function AdminReportsContent() {
                     value={filters.to_date}
                     onChange={(e) => setFilters((prev) => ({ ...prev, to_date: e.target.value }))}
                   />
-                </div>
-                <div>
-                  <label htmlFor="report-limit" className="text-xs font-semibold text-slate-600 flex items-center gap-1.5 mb-1.5">
-                    <Award className="w-3.5 h-3.5 text-sage-600" />
-                    <span>Số lượng Top xếp hạng</span>
-                  </label>
-                  <select
-                    id="report-limit"
-                    value={filters.limit}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, limit: Number(e.target.value) }))}
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
-                  >
-                    <option value={5}>Top 5</option>
-                    <option value={10}>Top 10</option>
-                    <option value={20}>Top 20</option>
-                  </select>
                 </div>
               </div>
 
@@ -261,7 +245,7 @@ function AdminReportsContent() {
 
           <div className="bg-sage-900 text-white p-5 rounded-2xl shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-sage-200 uppercase tracking-wider">Doanh Thu Ròng (Net)</span>
+              <span className="text-[11px] font-bold text-sage-200 uppercase tracking-wider">Doanh Thu Ròng</span>
               <TrendingUp className="w-4 h-4 text-amber-400" />
             </div>
             <div className="text-2xl font-extrabold text-white mt-2" data-testid="metric-net-revenue">
@@ -314,9 +298,8 @@ function AdminReportsContent() {
                       <div className="flex items-center justify-between gap-2 text-sm">
                         <div className="flex items-center gap-2 min-w-0">
                           <Badge variant={style.variant} className="shrink-0">
-                            {item.status}
+                            {style.label || item.label}
                           </Badge>
-                          <span className="font-medium text-slate-800 truncate">{item.label}</span>
                         </div>
                         <div className="text-right shrink-0 text-xs sm:text-sm font-semibold text-slate-700">
                           {item.count} <span className="text-slate-400 font-normal">({item.percentage}%)</span>
@@ -366,9 +349,8 @@ function AdminReportsContent() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="text-sm font-semibold text-slate-800">
-                            {CANCEL_REASON_LABELS[item.reason_code] || item.reason_code}
+                            {CANCEL_REASON_LABELS[item.reason_code] || "Nguyên nhân khác"}
                           </div>
-                          <code className="text-[11px] text-slate-400">{item.reason_code}</code>
                         </div>
                         <div className="text-right shrink-0">
                           <span className="text-sm font-bold text-slate-900">{item.count} lượt</span>
@@ -398,8 +380,8 @@ function AdminReportsContent() {
               <div className="flex items-center gap-2">
                 <Stethoscope className="w-5 h-5 text-sage-600" />
                 <div>
-                  <CardTitle className="text-lg">Báo cáo 4A: Top Bác Sĩ Được Đặt Nhiều Nhất</CardTitle>
-                  <CardDescription>Xếp hạng theo tổng lượt đặt lịch phát sinh</CardDescription>
+                  <CardTitle className="text-lg">Báo cáo 4A: Bác Sĩ Được Đặt Nhiều Nhất</CardTitle>
+                  <CardDescription>5 bác sĩ dẫn đầu theo tổng lượt đặt lịch phát sinh</CardDescription>
                 </div>
               </div>
             </CardHeader>
@@ -444,8 +426,8 @@ function AdminReportsContent() {
               <div className="flex items-center gap-2">
                 <Award className="w-5 h-5 text-amber-600" />
                 <div>
-                  <CardTitle className="text-lg">Báo cáo 4B: Top Chuyên Khoa Phổ Biến</CardTitle>
-                  <CardDescription>Xếp hạng chuyên khoa theo tổng lượt đặt qua ca khám</CardDescription>
+                  <CardTitle className="text-lg">Báo cáo 4B: Chuyên Khoa Phổ Biến Nhất</CardTitle>
+                  <CardDescription>5 chuyên khoa dẫn đầu theo tổng lượt đặt qua ca khám</CardDescription>
                 </div>
               </div>
             </CardHeader>

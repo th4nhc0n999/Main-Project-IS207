@@ -95,4 +95,14 @@ class Booking extends Model
     {
         return $this->hasMany(Refund::class, 'booking_id');
     }
+
+    public function cancelledByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function decidedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
 }

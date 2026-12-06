@@ -13,6 +13,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use ValueError;
 
@@ -335,7 +336,7 @@ class BookingStateMachine
             BookingEvent::T05, BookingEvent::T06 => ['doctor', 'admin'],
             BookingEvent::T02H => ['system', 'gateway'],
             BookingEvent::T03, BookingEvent::T07 => ['system'],
-            BookingEvent::T09 => ['staff', 'admin'],
+            BookingEvent::T09 => ['staff', 'admin', 'doctor'],
             BookingEvent::T10 => ['patient', 'doctor', 'admin'],
             BookingEvent::T11, BookingEvent::T13 => ['admin'],
             BookingEvent::T12 => ['doctor', 'admin'],
@@ -360,6 +361,14 @@ class BookingStateMachine
             if (! $actor instanceof User || ! $slot || ! $this->staffBelongsToBookingHospital($booking, $actor)) {
                 throw new InvalidBookingTransitionException('Nhân viên chỉ được check-in lịch tại cơ sở được phân công.');
             }
+        }
+
+        if ($event === BookingEvent::T09 && $role === 'doctor') {
+            if (! $actor instanceof User) {
+                throw new InvalidBookingTransitionException('T09 yêu cầu tài khoản bác sĩ.');
+            }
+
+            Gate::forUser($actor)->authorize('checkInAtPrivatePractice', $booking);
         }
 
         if ($event === BookingEvent::T01 && $actor instanceof User && $role === 'patient'

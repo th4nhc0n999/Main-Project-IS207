@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   BOOKING_STATUS_META,
+  PAYMENT_STATUS_META,
   POLICY_CASE_LABELS,
   REFUND_STATUS_META,
   formatDateTimeVN,
@@ -105,9 +106,12 @@ function RefundConsoleContent() {
 
   const openDecisionModal = (refund, decision) => {
     setDecisionModal({ refund, decision })
+    const policyLabel = POLICY_CASE_LABELS[refund.policy_case]
     setDecisionReason(
       decision === "approve"
-        ? `Duyệt hoàn tiền theo chính sách ${refund.policy_case || ""}`.trim()
+        ? policyLabel
+          ? `Duyệt hoàn tiền: ${policyLabel}`
+          : "Duyệt hoàn tiền theo chính sách hệ thống"
         : ""
     )
   }
@@ -159,26 +163,30 @@ function RefundConsoleContent() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Tổng Yêu Cầu Hoàn</span>
             <div className="text-2xl font-extrabold text-slate-900 mt-1.5">{metrics.total}</div>
-            <span className="text-xs text-slate-500 mt-1 block">Dữ liệu thực từ /api/admin/refunds</span>
+            <span className="text-xs text-slate-500 mt-1 block">Tổng số yêu cầu hoàn tiền trong hệ thống</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-amber-200 bg-amber-50/30 shadow-sm">
-            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">Chờ Admin Duyệt</span>
+            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">Chờ Quản Trị Duyệt</span>
             <div className="text-2xl font-extrabold text-amber-700 mt-1.5">{metrics.requestedCount}</div>
-            <span className="text-xs text-amber-700 mt-1 block">Trạng thái requested / failed</span>
+            <span className="text-xs text-amber-700 mt-1 block">Yêu cầu mới và lệnh cần duyệt lại</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-sky-200 bg-sky-50/30 shadow-sm">
             <span className="text-[11px] font-bold text-sky-800 uppercase tracking-wider block">Chờ Giải Ngân</span>
             <div className="text-2xl font-extrabold text-sky-700 mt-1.5">{metrics.readyCount}</div>
-            <span className="text-xs text-sky-700 mt-1 block">Đã duyệt, sẵn sàng chuyển succeeded</span>
+            <span className="text-xs text-sky-700 mt-1 block">Đã duyệt hồ sơ, sẵn sàng chuyển tiền</span>
           </div>
 
           <div className="bg-sage-900 text-white p-5 rounded-2xl shadow-sm">
             <span className="text-[11px] font-bold text-sage-200 uppercase tracking-wider block">Đã Giải Ngân Thành Công</span>
             <div className="text-2xl font-extrabold text-white mt-1.5">{formatVnd(metrics.succeededTotal)}</div>
-            <span className="text-xs text-sage-200 mt-1 block">{metrics.succeededCount} lệnh đã hoàn (succeeded)</span>
+            <span className="text-xs text-sage-200 mt-1 block">{metrics.succeededCount} lệnh đã hoàn tiền</span>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-xs sm:text-sm text-sky-900">
+          <strong>Quy trình hoàn tiền gồm 2 bước:</strong> (1) Quản trị viên duyệt yêu cầu để xác nhận đủ điều kiện hoàn → (2) Xác nhận đã chuyển tiền sau khi hoàn tất giải ngân (lúc này hệ thống mới trừ vào doanh thu ròng).
         </div>
 
         {/* Feedback / Error Alert */}
@@ -220,7 +228,7 @@ function RefundConsoleContent() {
                 <Input
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Tìm mã hoàn tiền, mã booking, mã chính sách, lý do…"
+                  placeholder="Tìm mã hoàn tiền, mã lịch hẹn, lý do…"
                   className="pl-9"
                 />
               </div>
@@ -273,7 +281,7 @@ function RefundConsoleContent() {
                   <th className="py-3.5 px-4">Chi Tiết Tiền Hoàn</th>
                   <th className="py-3.5 px-4">Thanh Toán Gốc</th>
                   <th className="py-3.5 px-4">Trạng Thái</th>
-                  <th className="py-3.5 px-4 text-right">Thao Tác Admin</th>
+                  <th className="py-3.5 px-4 text-right">Thao Tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -319,10 +327,9 @@ function RefundConsoleContent() {
 
                         <td className="py-4 px-4 max-w-xs space-y-1">
                           <div className="font-semibold text-slate-800">
-                            {POLICY_CASE_LABELS[refund.policy_case] || refund.policy_case || "—"}
+                            {POLICY_CASE_LABELS[refund.policy_case] || "Theo chính sách hệ thống"}
                           </div>
                           <div className="text-xs text-slate-600">{refund.reason || "Không có ghi chú"}</div>
-                          <code className="text-[11px] text-slate-400">{refund.policy_case}</code>
                         </td>
 
                         <td className="py-4 px-4 space-y-1">
@@ -349,9 +356,9 @@ function RefundConsoleContent() {
                             </span>
                           </div>
                           <div>
-                            TT Payment:{" "}
-                            <span className="font-mono font-semibold text-slate-700">
-                              {refund.payment?.status || "—"}
+                            Trạng thái giao dịch:{" "}
+                            <span className="font-semibold text-slate-700">
+                              {PAYMENT_STATUS_META[refund.payment?.status]?.label || "—"}
                             </span>
                           </div>
                         </td>
@@ -376,7 +383,7 @@ function RefundConsoleContent() {
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                                <span>Duyệt hoàn</span>
+                                <span>Duyệt yêu cầu</span>
                               </Button>
                             )}
                             {canReject && (
@@ -401,7 +408,7 @@ function RefundConsoleContent() {
                                 className="bg-sage-700 hover:bg-sage-800 text-white text-xs"
                               >
                                 <Banknote className="w-3.5 h-3.5 mr-1" />
-                                <span>Xác nhận đã hoàn tiền</span>
+                                <span>Xác nhận đã chuyển tiền</span>
                               </Button>
                             )}
                             {!canApprove && !canReject && !canDisburse && (
