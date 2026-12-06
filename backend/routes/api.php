@@ -228,3 +228,7 @@ Route::middleware(ApiBoundary::class)->group(function () {
         });
     });
 });
+
+Route::post('/doctor/bookings/{booking}/check-in', [DoctorBookingController::class, 'checkIn'])
+    ->whereNumber('booking')
+    ->middleware([ApiBoundary::class, Authenticate::class.':sanctum', RequireRole::class.':doctor']);

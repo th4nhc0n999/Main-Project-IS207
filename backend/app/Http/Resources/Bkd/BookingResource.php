@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources\Bkd;
 
+use App\Enums\BookingStatus;
+use App\Enums\TicketStatus;
 use App\Support\Bkd\SensitiveData;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,6 +29,10 @@ class BookingResource extends JsonResource
             'cancel_reason' => SensitiveData::maskText($this->cancel_reason),
             'patient' => ['full_name' => $this->patient_snapshot['full_name'] ?? null],
             'slot' => $this->when($this->relationLoaded('bkdSlot'), fn () => new SlotResource($this->getRelation('bkdSlot'))),
+            'can_check_in' => $this->when($this->relationLoaded('ticket') && $this->relationLoaded('bkdSlot'), fn () => $this->status === BookingStatus::CONFIRMED
+                && $this->ticket?->status === TicketStatus::ISSUED
+                && $this->getRelation('bkdSlot')->work_date->toDateString() === now()->toDateString()
+                && $request->user()->can('checkInAtPrivatePractice', $this->resource)),
             'payment' => $this->when($this->relationLoaded('bkdPayment'), function () {
                 $payment = $this->getRelation('bkdPayment');
                 if (! $payment) {

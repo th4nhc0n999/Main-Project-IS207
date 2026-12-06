@@ -90,7 +90,7 @@ class AdminStaffAndCancellationVisibilityTest extends TestCase
     public function test_admin_slots_enforce_outpatient_hours_between_06_00_and_21_00(): void
     {
         $admin = User::factory()->admin()->create();
-        $specialty = Specialty::factory()->create();
+        $specialty = Specialty::factory()->create(['code' => 'CK91', 'slug' => 'spec-test-91']);
         $doctor = Doctor::factory()->create(['specialty_id' => $specialty->id]);
         $hospital = Hospital::factory()->create();
         $futureDate = today()->addDays(3)->format('Y-m-d');
@@ -158,7 +158,7 @@ class AdminStaffAndCancellationVisibilityTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $specialty = Specialty::factory()->create();
+        $specialty = Specialty::factory()->create(['code' => 'CK92', 'slug' => 'spec-test-92']);
         $hospital = Hospital::factory()->create();
         $examType = \App\Models\ExamType::create([
             'hospital_id' => $hospital->id,

@@ -1,48 +1,33 @@
-# MedSi
+# MedSi — Nền tảng đặt lịch khám trực tuyến
 
-MedSi là ứng dụng đặt lịch khám trực tuyến, gồm Laravel 12 API và React/Vite.
-Tài liệu sản phẩm và schema cho Sprint 4 được thống nhất tại
-[docs/MedSi_Tai_lieu_thong_nhat_v0.1.md](docs/MedSi_Tai_lieu_thong_nhat_v0.1.md).
+Đồ án IS207 — Phát triển ứng dụng Web, nhóm Ctrl + AI. MedSi hỗ trợ tìm kiếm bác sĩ/bệnh viện, quản lý hồ sơ, đặt khám, thanh toán thử nghiệm, phiếu QR và quản trị vận hành.
 
-## Trạng thái
+## Tài liệu và phiên bản
 
-Tài liệu v0.1 và [schema SQL](docs/medsi_schema_v1.sql) là baseline thiết kế,
-chưa đồng nghĩa toàn bộ chức năng đã được triển khai. Backend hiện có migrations
-cho 14 bảng nghiệp vụ, các enum trạng thái, config MedSi, model nền `User`/`Booking`/
-`Slot` và `BookingStateMachine`. API hiện mới có `GET /api/health`; controller nghiệp vụ,
-seed dữ liệu mẫu, thanh toán/hoàn tiền, jobs và tích hợp frontend chưa được dựng lại.
-Migration `personal_access_tokens` của Sanctum là bảng kỹ thuật và vẫn được giữ.
+- [Project Hub IS207 (Notion)](https://app.notion.com/p/PROJECT-HUB-IS207-3dbcb66ecb6080d6850becd24f6ac7bf) · [Main Project](https://app.notion.com/p/MAIN-PROJECT-3ddcb66ecb608097a6b6de239d57bf62)
+- [Tài liệu Sprint 3 (Drive)](https://drive.google.com/drive/folders/1irQuRvy12_fDtlqq3K5O3UNg3CLoJDgK)
+- [Baseline nghiệp vụ](docs/MedSi_Tai_lieu_thong_nhat_v0.1.md) · [Schema v1.1](docs/medsi_schema_v1.sql) · [E01–E18 và phân công Sprint 4](docs/SPR4-requirement.md)
+- [Hồ sơ bàn giao](docs/submission/README.md) · [Quản lý dự án và đóng góp](docs/submission/05-quan-ly-du-an.md)
 
-Danh sách E2E và phân công Sprint 4: [docs/SPR4-requirement.md](docs/SPR4-requirement.md).
+Hiện trạng đối chiếu ngày 03/12/2026: mã nguồn commit `617f1d5` (`feature/payment`); `origin/main` tại thời điểm kiểm tra là `33de38f`. Chưa phải xác nhận phiên bản nộp cuối cùng. Có mã nguồn không đồng nghĩa đã vượt qua kiểm thử tích hợp/deploy.
 
-Frontend hiện chưa được nối lại với API nghiệp vụ mới. Không dùng dữ liệu/migration
-cũ như thể chúng đã tương thích với schema mới. Xóa các file migration không xóa
-bảng hay dữ liệu đã tồn tại trong một MySQL database. Hiện chưa có migration chuyển
-dữ liệu từ schema cũ sang schema mới; không chạy `php artisan migrate` trên DB đã
-từng dùng schema cũ. Hãy tạo database local mới hoặc lập kế hoạch backup/backfill riêng.
+## Công nghệ và phạm vi
 
-## Phạm vi thiết kế
+- Frontend: React 19, Vite 8, React Router, Tailwind CSS, Axios.
+- Backend: Laravel 12, PHP 8.2+, Sanctum, REST API; MySQL 8.0.16+ (InnoDB).
+- Vai trò: khách (không có tài khoản), bệnh nhân, bác sĩ, staff thuộc cơ sở và admin.
+- 14 bảng nghiệp vụ: `users`, `patient_profiles`, `patient_consents`, `specialties`, `hospitals`, `doctors`, `exam_types`, `slots`, `bookings`, `payments`, `payment_transactions`, `refunds`, `tickets`, `audit_logs`; Sanctum có bảng kỹ thuật riêng.
+- Quy tắc baseline: giữ chỗ 15 phút, phí tiện ích 20.000 VND, hạn tự hủy 24 giờ, thời gian phê duyệt lịch bác sĩ 30 phút; múi giờ Asia/Ho_Chi_Minh.
 
-Các role có tài khoản là `patient`, `doctor`, `staff` và `admin`. `guest` không có
-tài khoản DB. `staff` bắt buộc gắn với một `hospital_id`, chỉ thao tác trong cơ sở
-được phân công; không có tài khoản riêng cho thiết bị check-in.
+Backend có API xác thực, hồ sơ, danh mục, đặt khám, thanh toán, phiếu khám, check-in, quản trị và bốn báo cáo. Giao diện đặt khám/thanh toán đã có kết nối API; giao diện báo cáo quản trị và E2E trên bản triển khai cần nghiệm thu. Thanh toán dùng demo/sandbox, không dùng tiền thật.
 
-Schema nghiệp vụ có 14 bảng: `users`, `patient_profiles`,
-`patient_consents`, `specialties`, `hospitals`, `doctors`, `exam_types`, `slots`,
-`bookings`, `payments`, `payment_transactions`, `refunds`, `tickets` và
-`audit_logs`. Chi tiết cột, enum, quan hệ và quy tắc nằm trong SQL và tài liệu
-thống nhất. Các Laravel migrations đã chạy `migrate:fresh --seed` thành công trên
-database kiểm thử MySQL `medsi_test`; file SQL tham chiếu chưa được import trực tiếp.
+## Cài đặt và chạy local
 
-Các quy tắc chính gồm giữ chỗ 15 phút, dùng transaction và `SELECT ... FOR UPDATE`
-để bảo vệ sức chứa slot, tiền VND lưu số nguyên `DECIMAL(12,0)`, phí tiện ích
-20.000đ và múi giờ nghiệp vụ `Asia/Ho_Chi_Minh`.
+Yêu cầu PHP 8.2+ (pdo_mysql, mbstring, gd và các extension theo Composer), Composer 2, MySQL 8.0.16+, Node.js 22.13+ (hoặc 20.19+ tương thích Vite 8), npm.
 
-## Chạy local
+### 1. Backend và dữ liệu mẫu
 
-Yêu cầu: PHP 8.2+, Composer 2+, MySQL 8.0.16+ và Node.js 18+.
-
-Backend:
+Tạo database MySQL mới, rỗng dành riêng cho demo local, ví dụ `medsi_demo`. Không chạy migration/seed trên DB thật hay schema cũ; chưa có quy trình tự động nâng cấp dữ liệu legacy.
 
 ```bash
 cd backend
@@ -51,40 +36,92 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Cấu hình `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` và
-`DB_PASSWORD` trong `.env`, sau đó chạy API:
+Trên Windows có thể dùng `Copy-Item .env.example .env`. Không ghi đè .env đã thiết lập. Cấu hình:
+
+```dotenv
+APP_ENV=local
+APP_URL=http://127.0.0.1:8000
+FRONTEND_URL=http://localhost:5173
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=medsi_demo
+DB_USERNAME=<tài khoản MySQL local>
+DB_PASSWORD=<mật khẩu MySQL local>
+PAYMENT_DEMO_GATEWAY_ENABLED=true
+```
 
 ```bash
+php artisan config:clear
+php artisan migrate --seed
 php artisan serve
 ```
 
-Trên database local mới, `php artisan migrate` tạo các migrations Sanctum và 14 bảng MedSi. `DatabaseSeeder`
-hiện chưa có dữ liệu mẫu, nên E2E cần seeders/fixtures trước khi chạy. Không dùng
-`migrate:fresh` trên database chứa dữ liệu cần giữ.
+DatabaseSeeder gọi sáu seeder: chuyên khoa, bệnh viện, người dùng, bác sĩ, loại khám và slot. Có 14 chuyên khoa, 6 bệnh viện, 18 bác sĩ theo seeder; slot có ngày tương đối tại thời điểm seed, không bảo đảm mọi cơ sở có lịch còn chỗ. Kiểm tra ca tương lai và tạo hồ sơ bệnh nhân giả có consent khi cần. Không seed lại DB đang phục vụ người dùng vì một số seeder cập nhật bản ghi.
 
-Frontend:
+Mở terminal backend thứ hai và chạy `php artisan schedule:work` để xử lý hết hạn. Kiểm tra `http://127.0.0.1:8000/api/health` (mong đợi `{"status":"ok"}`).
+
+### 2. Frontend
+
+Từ thư mục gốc, mở terminal khác:
 
 ```bash
 cd frontend
-npm install
+npm ci
+cp .env.example .env
 npm run dev
 ```
 
-Thiết lập `VITE_API_BASE_URL=http://127.0.0.1:8000/api` trong `frontend/.env`.
-Các màn hình gọi API nghiệp vụ sẽ chưa hoạt động cho tới khi backend được triển khai lại.
+Đặt `VITE_API_BASE_URL=http://127.0.0.1:8000/api` trong frontend/.env. Mở URL Vite hiển thị (thường là http://localhost:5173). Không commit .env, access token hoặc khóa MoMo.
 
-## Kiểm tra
+### 3. Tài khoản demo local
+
+Các email được tạo bởi [UserSeeder](backend/database/seeders/UserSeeder.php). Mật khẩu khởi tạo dành cho dữ liệu mẫu nằm trong chính seeder, chỉ dùng trên database demo local; không coi chúng là thông tin đăng nhập của bản triển khai.
+
+| Vai trò | Email mẫu | Phạm vi |
+|---|---|---|
+| Bệnh nhân | patient1@medsi.vn, patient2@medsi.vn, patient3@medsi.vn | Hồ sơ, đặt và xem lịch |
+| Bác sĩ | doctor1@medsi.vn, doctor2@medsi.vn, doctor3@medsi.vn | Ca khám được phân công |
+| Staff | staff.choray@medsi.vn, staff.bachmai@medsi.vn | Check-in tại cơ sở phụ trách |
+| Admin | admin@medsi.vn | Quản trị danh mục, ca khám |
+
+Demo bệnh nhân: đăng nhập, tạo/chọn hồ sơ có consent, chọn bác sĩ hoặc bệnh viện có slot còn chỗ, xác nhận, thanh toán sandbox; xem phiếu QR, check-in bằng staff đúng cơ sở. Lịch bác sĩ cần phê duyệt trước check-in. Không sử dụng thông tin bệnh nhân thật.
+
+## Triển khai và nghiệm thu
+
+| Hạng mục | Đường dẫn / trạng thái |
+|---|---|
+| GitHub | [Mini-Project-IS207](https://github.com/th4nhc0n999/Mini-Project-IS207) |
+| Frontend (Vercel) | Cần Dev Lead xác nhận URL chính thức |
+| Backend (Render) | Cần Dev Lead xác nhận URL chính thức, kiểm tra /api/health |
+| Project Hub | [Notion](https://app.notion.com/p/PROJECT-HUB-IS207-3dbcb66ecb6080d6850becd24f6ac7bf); cần xác nhận quyền xem cho giảng viên |
+| Slide | Chờ link bản cuối |
+
+Frontend dùng frontend/vercel.json để rewrite SPA; cấu hình VITE_API_BASE_URL tới API HTTPS. Backend có backend/Dockerfile và backend/docker-entrypoint.sh cho Render, bao gồm scheduler. Cấu hình APP_KEY, APP_URL, FRONTEND_URL, DB và sandbox gateway bằng biến môi trường của dịch vụ. Tài khoản demo triển khai phải được tạo riêng và xác nhận bởi nhóm; không seed mật khẩu mặc định lên môi trường công khai.
+
+## Kiểm thử
+
+Tạo DB riêng `medsi_test` và thiết lập MySQL credentials trong môi trường test; PHPUnit mặc định MySQL. Các test dùng RefreshDatabase có thể thay đổi dữ liệu test.
 
 ```bash
 cd backend
 php artisan test
 ```
 
-Bài test concurrency E13 chạy riêng trên MySQL/InnoDB đã migrate; chỉ bật với DB tên
-kết thúc bằng `_test`:
+Concurrency E13 yêu cầu MySQL/InnoDB và DB tên kết thúc bằng _test:
 
 ```bash
 RUN_MYSQL_CONCURRENCY_TESTS=1 DB_DATABASE=medsi_test php artisan test --filter=BookingConcurrencyTest
+```
+
+PowerShell:
+
+```powershell
+$env:RUN_MYSQL_CONCURRENCY_TESTS='1'
+$env:DB_DATABASE='medsi_test'
+php artisan test --filter=BookingConcurrencyTest
+Remove-Item Env:RUN_MYSQL_CONCURRENCY_TESTS
+Remove-Item Env:DB_DATABASE
 ```
 
 ```bash
@@ -93,5 +130,4 @@ npm run lint
 npm run build
 ```
 
-Kiểm thử state transition và E13 đã được thêm. Các luồng E01-E18 còn lại vẫn cần
-implementation và acceptance tests theo baseline Sprint 4.
+Không chạy migrate:fresh trên DB dùng chung hoặc chứa dữ liệu cần giữ. Hồ sơ nộp cần đính kèm log/ảnh E2E, kết quả MySQL, commit đã deploy và ảnh báo cáo admin lấy dữ liệu API; xem [checklist bàn giao](docs/submission/README.md).

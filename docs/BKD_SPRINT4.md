@@ -35,3 +35,8 @@ Các đề xuất Open trong workbook cũ được đối chiếu dưới đây.
 | OQ-BKD-15 | Ai kiểm chứng các thông tin đối thủ chưa công khai và phỏng vấn người dùng thật? | Chỉ dùng nhận xét có nguồn/ngày, không suy đoán chức năng đối thủ; phỏng vấn có biên bản riêng mới được nghiệm thu. |
 
 Bằng chứng code: DoctorSlotService, DoctorBookingService, BookingStateMachine và các test BKD/MySQL, E05/E07/E09/E13/E14. [Phỏng vấn còn thiếu bằng chứng](SPRINT4_INTERVIEWS.md).
+
+## Bổ sung cho lịch bác sĩ tại phòng khám riêng
+
+- Trên màn Lịch khám, bác sĩ có thể tiếp nhận lịch của mình qua T09 nếu cả lịch và hồ sơ bác sĩ đều không gắn bệnh viện, lịch đã xác nhận, có phiếu đã phát hành và đúng ngày hẹn. Sau khi tiếp nhận, bác sĩ thực hiện T12 để hoàn tất khám. Quyền tiếp nhận bằng QR của nhân viên cơ sở và Admin vẫn theo luồng hiện có.
+- Lịch sử đặt khám và màn theo dõi hoàn tiền hiển thị lý do hủy hoặc từ chối đã lưu khi có. API dùng cùng quy tắc che thông tin nhạy cảm như tài nguyên BKD.

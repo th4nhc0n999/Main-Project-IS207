@@ -23,7 +23,12 @@ class PaymentController extends Controller
     public function start(PaymentRequest $request, PaymentGatewayService $gateway, MomoSandboxService $momo)
     {
         $data = $request->validated();
-        $transaction = $gateway->start($data['booking_id'], $data['method'], $request->user());
+        $transaction = $gateway->start(
+            $data['booking_id'],
+            $data['method'],
+            $request->user(),
+            simulate: ($data['mode'] ?? null) === 'simulation',
+        );
         $usesMomo = MomoSandboxService::isMomo($transaction);
         $payload = (new PaymentResource($transaction))->resolve($request);
         $description = 'MEDSI '.$transaction->booking_code;
