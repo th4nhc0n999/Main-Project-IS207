@@ -18,7 +18,8 @@ class ProfileAddressCatalog
         return [
             'catalog' => 'vn-legacy-before-2025-07',
             'description' => 'Danh mục địa chỉ cũ trước 07/2025 (tỉnh/thành, quận/huyện, phường/xã).',
-            'guardian_age_threshold' => (int) config('medsi.guardian_age_threshold', 16),
+            'guardian_age_threshold' => (int) config('medsi.guardian_age_threshold', 18),
+            'identity_card_age_threshold' => (int) config('medsi.identity_card_age_threshold', 14),
             'provinces' => array_column($this->provinces, 'name'),
             'districts' => array_column($districts, 'name'),
             'wards' => collect($districts)->firstWhere('name', $district)['wards'] ?? [],

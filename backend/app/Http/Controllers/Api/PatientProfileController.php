@@ -19,11 +19,13 @@ class PatientProfileController extends Controller
     ) {}
 
     /**
-     * Danh sách hồ sơ của người dùng đang đăng nhập
+     * Danh sách hồ sơ của người dùng đang đăng nhập (mặc định chỉ lấy hồ sơ đang dùng; trashed=1 để lấy hồ sơ đã lưu trữ)
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $profiles = $this->profileService->listProfiles($request->user());
+        $profiles = $request->boolean('trashed')
+            ? $this->profileService->listArchivedProfiles($request->user())
+            : $this->profileService->listProfiles($request->user());
 
         return PatientProfileResource::collection($profiles);
     }

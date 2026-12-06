@@ -7,14 +7,16 @@ use Illuminate\Validation\Validator;
 
 trait ProfileContactFields
 {
-    private function contactRules(): array
+    private function contactRules(bool $partial = false): array
     {
+        $prefix = $partial ? ['sometimes', 'required'] : ['required'];
+
         return [
-            'province' => ['nullable', 'string', 'max:150'],
-            'district' => ['nullable', 'string', 'max:150'],
-            'ward' => ['nullable', 'string', 'max:150'],
+            'province' => [...$prefix, 'string', 'max:150'],
+            'district' => [...$prefix, 'string', 'max:150'],
+            'ward' => [...$prefix, 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:500'],
-            'ethnicity' => ['nullable', 'string', 'max:100'],
+            'ethnicity' => [...$prefix, 'string', 'max:100'],
             'occupation' => ['nullable', 'string', 'max:150'],
             'email' => ['nullable', 'email:rfc', 'max:254'],
         ];

@@ -19,5 +19,9 @@ class DatabaseSeeder extends Seeder
             ExamTypeSeeder::class,  // Các gói loại khám y tế
             SlotSeeder::class,      // Slots 7 ngày tới (đầy đủ 5 trạng thái)
         ]);
+
+        if (app()->environment('local')) {
+            $this->call(DemoProfileTestSeeder::class);
+        }
     }
 }
