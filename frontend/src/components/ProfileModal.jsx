@@ -106,15 +106,15 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
             className="mt-1 shrink-0"
           />
           <label htmlFor="profile-consent-agreed" className="leading-relaxed text-slate-700">
-            Tôi đã đọc và đồng ý với{' '}
+            Tôi đã đọc, hiểu và đồng ý với{' '}
             <button
               type="button"
               onClick={() => setTermsOpen(true)}
               className="font-semibold text-sage-700 underline underline-offset-2 hover:text-sage-900"
             >
-              Điều khoản sử dụng và Chính sách xử lý dữ liệu cá nhân (v1.0)
+              Thỏa thuận sử dụng dịch vụ MedSi
             </button>{' '}
-            để MedSi xử lý dữ liệu hồ sơ phục vụ đặt và quản lý lịch khám.
+            (bao gồm thông báo xử lý dữ liệu cá nhân).
           </label>
         </div>
       )}
