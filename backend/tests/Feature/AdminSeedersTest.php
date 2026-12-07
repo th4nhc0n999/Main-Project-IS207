@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\Booking;
 use App\Models\Doctor;
 use App\Models\ExamType;
 use App\Models\Hospital;
+use App\Models\PatientProfile;
 use App\Models\Slot;
 use App\Models\Specialty;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoProfileTestSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -81,5 +84,43 @@ class AdminSeedersTest extends TestCase
 
         // 6. Kiểm tra ExamTypes
         $this->assertGreaterThanOrEqual(6, ExamType::count());
+    }
+
+    public function test_demo_profile_seeder_populates_e15_e17_cases_idempotently(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoProfileTestSeeder::class);
+        $this->seed(DemoProfileTestSeeder::class);
+
+        $demoUser = User::where('email', 'demo.profile@medsi.vn')->firstOrFail();
+        $this->assertSame('patient', $demoUser->role);
+        $this->assertSame('active', $demoUser->status->value);
+
+        $profiles = PatientProfile::where('user_id', $demoUser->id)->get()->keyBy('full_name');
+        $this->assertCount(5, $profiles);
+
+        $child = $profiles->get('Nguyễn Minh An');
+        $this->assertNotNull($child);
+        $this->assertNull($child->identity_card_number);
+        $this->assertNull($child->province);
+        $this->assertNull($child->ethnicity);
+
+        $adult = $profiles->get('E17-1. Nguyễn Văn Chờ Khám');
+        $this->assertNotNull($adult);
+        $this->assertNotNull($adult->province);
+        $this->assertNotNull($adult->ethnicity);
+
+        $bookings = Booking::where('user_id', $demoUser->id)->get()->keyBy('code');
+        $this->assertCount(4, $bookings);
+        $this->assertSame('confirmed', $bookings['DEMO-E17-CASE1']->status->value);
+        $this->assertSame('completed', $bookings['DEMO-E17-CASE2']->status->value);
+        $this->assertSame('pending_approval', $bookings['DEMO-CHILD-PEND']->status->value);
+        $this->assertSame('checked_in', $bookings['DEMO-CHECKED-IN']->status->value);
+
+        $this->assertDatabaseHas('tickets', [
+            'booking_id' => $bookings['DEMO-CHECKED-IN']->id,
+            'ticket_code' => 'TK-DEMO-CI01',
+            'status' => 'checked_in',
+        ]);
     }
 }

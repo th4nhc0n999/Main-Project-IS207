@@ -81,6 +81,7 @@ Các email được tạo bởi [UserSeeder](backend/database/seeders/UserSeeder
 | Vai trò | Email mẫu | Phạm vi |
 |---|---|---|
 | Bệnh nhân | patient1@medsi.vn, patient2@medsi.vn, patient3@medsi.vn | Hồ sơ, đặt và xem lịch |
+| Bệnh nhân (Demo E15/E17) | demo.profile@medsi.vn | 5 hồ sơ, 4 lịch khám đủ case E15/E17 (mật khẩu trong `DemoProfileTestSeeder`; trên môi trường deploy chạy `php artisan db:seed --class=DemoProfileTestSeeder --force` khi cần) |
 | Bác sĩ | doctor1@medsi.vn, doctor2@medsi.vn, doctor3@medsi.vn | Ca khám được phân công |
 | Staff | staff.choray@medsi.vn, staff.bachmai@medsi.vn | Check-in tại cơ sở phụ trách |
 | Admin | admin@medsi.vn | Quản trị danh mục, ca khám |
