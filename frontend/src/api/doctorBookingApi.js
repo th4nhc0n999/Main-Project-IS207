@@ -15,6 +15,8 @@ const doctorBookingApi = {
   doctorBookings: (params = {}) => axiosClient.get('/doctor/bookings', { params }),
   approve: (id, version) => axiosClient.post(`/doctor/bookings/${id}/approve`, { version }),
   reject: (id, version, reason) => axiosClient.post(`/doctor/bookings/${id}/reject`, { version, reason }),
+  checkIn: (id) => axiosClient.post(`/doctor/bookings/${id}/check-in`),
+  complete: (id) => axiosClient.post(`/doctor/appointments/${id}/complete`),
   cancel: (id, version, reason, reasonCode = null) => axiosClient.post(`/doctor-bookings/${id}/cancel`, {
     version, reason, reason_code: reasonCode,
   }),

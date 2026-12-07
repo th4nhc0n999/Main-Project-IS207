@@ -148,6 +148,7 @@ class E17_ProfileDeletionPolicyTest extends TestCase
         $doctor = Doctor::factory()->create(['specialty_id' => $specialty->id]);
         $slot1 = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
         $slot2 = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
+        $slot3 = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
 
         // Lịch confirmed đang chờ khám -> chặn xóa EX-PRF-06
         $confirmedProfile = PatientProfile::factory()->create(['user_id' => $user->id]);
@@ -185,6 +186,24 @@ class E17_ProfileDeletionPolicyTest extends TestCase
         $this->assertSoftDeleted('patient_profiles', [
             'id' => $cancelledProfile->id,
         ]);
+
+        // Lịch checked_in (đã tiếp nhận tại quầy) -> xóa mềm để giữ lịch sử/snapshot
+        $checkedInProfile = PatientProfile::factory()->create(['user_id' => $user->id]);
+        Booking::factory()->create([
+            'user_id' => $user->id,
+            'patient_profile_id' => $checkedInProfile->id,
+            'slot_id' => $slot3->id,
+            'doctor_id' => $doctor->id,
+            'status' => BookingStatus::CHECKED_IN,
+        ]);
+
+        $this->deleteJson("/api/patient-profiles/{$checkedInProfile->id}")
+            ->assertStatus(200)
+            ->assertJson(['action' => 'soft_deleted']);
+
+        $this->assertSoftDeleted('patient_profiles', [
+            'id' => $checkedInProfile->id,
+        ]);
     }
 
     public function test_e17_authorization_other_user_cannot_delete_or_restore_profile(): void
@@ -221,5 +240,112 @@ class E17_ProfileDeletionPolicyTest extends TestCase
         Sanctum::actingAs($otherUser);
         $this->postJson("/api/patient-profiles/{$historyProfile->id}/restore")->assertStatus(404);
         $this->assertSoftDeleted('patient_profiles', ['id' => $historyProfile->id]);
+    }
+
+    public function test_e17_archived_profile_listing_and_duplicate_cccd_returns_422_until_restored(): void
+    {
+        $user = User::factory()->create(['role' => 'patient']);
+        $otherUser = User::factory()->create(['role' => 'patient']);
+
+        $specialty = Specialty::factory()->create();
+        $doctor = Doctor::factory()->create(['specialty_id' => $specialty->id]);
+        $slot = Slot::factory()->create(['owner_id' => $doctor->id, 'specialty_id' => $specialty->id]);
+
+        $archivedProfile = PatientProfile::factory()->create([
+            'user_id' => $user->id,
+            'identity_card_number' => '079091009999',
+            'phone' => '0911009999',
+        ]);
+        Booking::factory()->create([
+            'user_id' => $user->id,
+            'patient_profile_id' => $archivedProfile->id,
+            'slot_id' => $slot->id,
+            'doctor_id' => $doctor->id,
+            'status' => BookingStatus::CHECKED_IN,
+        ]);
+
+        $otherActiveProfile = PatientProfile::factory()->create([
+            'user_id' => $user->id,
+            'identity_card_number' => '079091008888',
+        ]);
+
+        Sanctum::actingAs($user);
+        $this->deleteJson("/api/patient-profiles/{$archivedProfile->id}")
+            ->assertOk()
+            ->assertJson(['action' => 'soft_deleted']);
+
+        // Danh sách thường không gồm hồ sơ đã lưu trữ
+        $activeList = $this->getJson('/api/patient-profiles')->assertOk()->json('data');
+        $this->assertFalse(collect($activeList)->contains('id', $archivedProfile->id));
+        $this->assertTrue(collect($activeList)->contains('id', $otherActiveProfile->id));
+
+        // Danh sách đã lưu trữ chỉ hiển thị cho chủ sở hữu và luôn che dữ liệu nhạy cảm kể cả khi mode=edit
+        $trashed = $this->getJson('/api/patient-profiles?trashed=1')->assertOk();
+        $trashed->assertJsonCount(1, 'data');
+        $trashed->assertJsonPath('data.0.id', $archivedProfile->id);
+        $this->assertNotNull($trashed->json('data.0.deleted_at'));
+        $this->assertNotEquals('079091009999', $trashed->json('data.0.identity_card_number'));
+        $this->assertNotEquals('0911009999', $trashed->json('data.0.phone'));
+
+        $trashedEdit = $this->getJson('/api/patient-profiles?trashed=1&mode=edit')->assertOk();
+        $this->assertNotEquals('079091009999', $trashedEdit->json('data.0.identity_card_number'));
+        $this->assertNotEquals('0911009999', $trashedEdit->json('data.0.phone'));
+        $trashedEdit->assertJsonMissingPath('data.0.identity_card_issue_place');
+
+        // User khác không xem được hồ sơ đã lưu trữ
+        Sanctum::actingAs($otherUser);
+        $this->getJson('/api/patient-profiles?trashed=1')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Tạo mới hoặc cập nhật trùng CCCD hồ sơ đã lưu trữ đều trả 422 hướng dẫn khôi phục (không 500)
+        Sanctum::actingAs($user);
+        $options = $this->getJson('/api/profile-options?province='.urlencode('Tỉnh Đồng Nai').'&district='.urlencode('Thành phố Biên Hòa'))
+            ->assertOk()
+            ->json('data');
+
+        $createDup = $this->postJson('/api/patient-profiles', [
+            'full_name' => 'Tạo trùng CCCD lưu trữ',
+            'dob' => '1991-03-18',
+            'gender' => 'male',
+            'relationship' => 'Khác',
+            'province' => 'Tỉnh Đồng Nai',
+            'district' => 'Thành phố Biên Hòa',
+            'ward' => $options['wards'][0],
+            'ethnicity' => 'Kinh',
+            'identity_card_number' => '079091009999',
+            'identity_card_issue_place' => 'Cục Cảnh sát QLHC về TTXH',
+            'identity_card_expiry_date' => now()->addYears(10)->format('Y-m-d'),
+            'consent_agreed' => true,
+        ]);
+        $createDup->assertUnprocessable()->assertJsonValidationErrors(['identity_card_number']);
+        $createMsg = implode(' ', $createDup->json('errors.identity_card_number'));
+        $this->assertStringContainsString('lưu trữ', $createMsg);
+        $this->assertStringContainsString('khôi phục', $createMsg);
+
+        $updateDup = $this->putJson("/api/patient-profiles/{$otherActiveProfile->id}", [
+            'identity_card_number' => '079091009999',
+            'identity_card_issue_place' => 'Cục Cảnh sát QLHC về TTXH',
+            'identity_card_expiry_date' => now()->addYears(10)->format('Y-m-d'),
+        ]);
+        $updateDup->assertUnprocessable()->assertJsonValidationErrors(['identity_card_number']);
+        $updateMsg = implode(' ', $updateDup->json('errors.identity_card_number'));
+        $this->assertStringContainsString('lưu trữ', $updateMsg);
+        $this->assertStringContainsString('khôi phục', $updateMsg);
+
+        // Route restore chỉ nhận số nguyên
+        $this->postJson('/api/patient-profiles/not-a-number/restore')->assertNotFound();
+
+        // Khôi phục thành công -> quay lại danh sách đang dùng và biến mất khỏi danh sách lưu trữ
+        $this->postJson("/api/patient-profiles/{$archivedProfile->id}/restore")->assertOk();
+
+        $activeAfter = $this->getJson('/api/patient-profiles')->assertOk()->json('data');
+        $restoredItem = collect($activeAfter)->firstWhere('id', $archivedProfile->id);
+        $this->assertNotNull($restoredItem);
+        $this->assertArrayNotHasKey('deleted_at', $restoredItem);
+
+        $this->getJson('/api/patient-profiles?trashed=1')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
     }
 }

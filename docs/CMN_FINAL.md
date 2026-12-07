@@ -198,7 +198,7 @@ Các đề xuất Sprint 3 không thay quyết định baseline. Bảng dưới 
 | DL-11 | Phí | Phí tiện ích cố định 20.000đ trong config (đổi code từ 10.000đ). Voucher để sau (`discount_amount` = 0, trừ vào phí khám, tối đa bằng phí khám). Làm tròn nửa lên đến 1đ. Tiền VND số nguyên `DECIMAL(12,0)`, server tính | CF-27 |
 | DL-12 | Hoàn tiền | Chính sách 14 dòng (mục 5). Hệ thống tự tạo yêu cầu `requested` khi T06, T07, T08, T10, T13, T16; Admin duyệt; 6 trạng thái; không xoá giao dịch | CF-17, 20, 28, 29 |
 | DL-13 | Giao dịch | Bảng `payment_transactions`, `transaction_code` unique, callback idempotent. Câu chữ là “truy vấn cổng thanh toán” | CF-19, 26 |
-| DL-14 | Hồ sơ | Một cơ chế xoá mềm `deleted_at`. Xoá cứng chỉ khi chưa từng có lịch; còn lịch chờ thì chặn; đã từng có lịch thì lưu trữ. Bỏ OTP. SĐT tuỳ chọn. Giám hộ khi dưới 16 tuổi (chờ kiểm chứng). Lịch lưu `patient_snapshot` đã che | CF-04 đến 08, 11, 48 đến 51 |
+| DL-14 | Hồ sơ | Một cơ chế xoá mềm `deleted_at`. Xoá cứng chỉ khi chưa từng có lịch; còn lịch chờ thì chặn; đã từng có lịch thì lưu trữ. Bỏ OTP. SĐT và BHYT tuỳ chọn. Địa chỉ 3 cấp (Tỉnh/Quận/Phường) và Dân tộc bắt buộc; giám hộ khi dưới 18 tuổi; CCCD kèm nơi cấp & ngày hết hạn bắt buộc từ đủ 14 tuổi (hoặc khi có nhập CCCD). Lịch lưu `patient_snapshot` đã che | CF-04 đến 08, 11, 48 đến 51 |
 | DL-15 | Tài khoản | Khoá 15 phút sau 5 lần sai trong 1 phút. Quên mật khẩu và OTP để sau | CF-52 |
 | DL-16 | Khu vực | Cột `city` theo danh mục tỉnh/thành hiện hành; không có cấp quận/huyện (chờ kiểm chứng nguồn) | CF-09, 55 |
 | DL-17 | Số thứ tự | Khoá đếm gồm chủ slot, chuyên khoa, ngày. Cấp lúc phát hành phiếu. Cột `queue_scope` và `queue_seq` unique | CF-14, 15 |

@@ -54,6 +54,13 @@ class DoctorBookingController extends Controller
         return $this->result($this->bookings->cancel($request->user(), $booking, $request->validated()), 'Đã huỷ lịch. Khoản hoàn được xử lý riêng nếu có.');
     }
 
+    public function checkIn(Request $request, int $booking): ApiResource
+    {
+        $updated = $this->bookings->checkIn($request->user(), $booking, $request->ip());
+
+        return $this->result($updated, 'Đã tiếp nhận bệnh nhân.');
+    }
+
     private function result($booking, string $message = 'Thành công.'): ApiResource
     {
         return new ApiResource(new BookingResource($this->bookings->present($booking)), $message);

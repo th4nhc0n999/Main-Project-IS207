@@ -39,6 +39,11 @@ class AdminDemoService
             if ($payment->method === 'store_pay') {
                 throw ValidationException::withMessages(['method' => 'Thanh toán tại cơ sở đã ngừng. Lịch sử cũ cần đối soát qua hỗ trợ.']);
             }
+            $awaitingMomo = DB::table('payment_transactions')->where('payment_id', $payment->id)
+                ->where('status', 'pending')->where('transaction_code', 'like', 'MOMO-%')->exists();
+            if ($awaitingMomo) {
+                throw ValidationException::withMessages(['method' => 'Giao dịch MoMo đang chờ kết quả từ cổng thanh toán.']);
+            }
             DB::table('payments')->where('id', $payment->id)->update(['method' => 'qr_pay', 'updated_at' => now()]);
             app(PaymentGatewayService::class)->callback($booking->id, 'TX-DEMO-'.Str::uuid(),
                 (int) $payment->total_amount, 'success', 'demo_admin', $admin);

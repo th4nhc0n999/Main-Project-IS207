@@ -13,7 +13,7 @@
 | BR-UI-06 | Khi đồng hồ về 0, đóng thao tác thanh toán mới và cho tra cứu trạng thái. Nếu giao dịch chưa rõ kết quả, backend xử lý khoảng chờ đối soát 5 phút. | CF-38, DL-05 |
 | BR-UI-07 | Khi còn từ 24 giờ đến giờ bắt đầu, bệnh nhân được tự hủy, hoàn 100% phí khám. Dưới 24 giờ cần Admin, hoàn 50% phí khám. Cả hai trường hợp giữ lại phí tiện ích. | CF-40, DL-07 |
 | BR-UI-09 / UI_NEAR | Chỉ xin vị trí sau khi bấm Gần tôi. Bán kính 2, 5, 10 hoặc 20 km, mặc định 5. Nếu từ chối, chọn tỉnh/thành và giữ bộ lọc chuyên khoa. Loại trường Quận/Huyện. | CF-55, E18 |
-| BR-UI-15 | Số điện thoại của người khám là tùy chọn. Hồ sơ trẻ dưới 16 tuổi cần thông tin riêng của người giám hộ và đồng ý xử lý dữ liệu. | CF-49 |
+| BR-UI-15 | Số điện thoại và BHYT của người khám là tùy chọn; Tỉnh/Quận/Phường và Dân tộc là bắt buộc cho mọi hồ sơ; CCCD kèm Nơi cấp & Ngày hết hạn bắt buộc từ đủ 14 tuổi trở lên (hoặc khi có nhập số CCCD). Hồ sơ người dưới 18 tuổi cần thông tin riêng của người giám hộ và đồng ý xử lý dữ liệu. | CF-49 |
 | UI_OQ_01 / OQ-UI-01 | Chốt giữ chỗ 15 phút cho QR. Hạn và trạng thái do máy chủ quyết định. | CF-38 |
 | UI_OQ_03 / OQ-UI-03 | Lịch bác sĩ đã thanh toán chờ duyệt tối đa 30 phút; quá hạn chuyển hết hạn và xử lý hoàn tiền. Lịch bệnh viện được xác nhận sau thanh toán. | CF-39, DL-03 |
 | UI_OQ_12 / OQ-UI-12 | Chốt mốc hủy 24 giờ theo giờ bắt đầu slot. Ví dụ phí khám 200.000 ₫ và phí tiện ích 20.000 ₫ thì số hoàn tương ứng là 200.000 ₫ hoặc 100.000 ₫. | CF-40 |

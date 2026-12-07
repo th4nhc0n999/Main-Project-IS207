@@ -3,18 +3,21 @@
 namespace App\Http\Requests\Profile;
 
 use App\Support\ProfileAddressCatalog;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 trait ProfileContactFields
 {
-    private function contactRules(): array
+    private function contactRules(bool $requireCccdAddressFields = false): array
     {
+        $prefix = [Rule::requiredIf($requireCccdAddressFields), 'nullable'];
+
         return [
-            'province' => ['nullable', 'string', 'max:150'],
-            'district' => ['nullable', 'string', 'max:150'],
-            'ward' => ['nullable', 'string', 'max:150'],
+            'province' => [...$prefix, 'string', 'max:150'],
+            'district' => [...$prefix, 'string', 'max:150'],
+            'ward' => [...$prefix, 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:500'],
-            'ethnicity' => ['nullable', 'string', 'max:100'],
+            'ethnicity' => [...$prefix, 'string', 'max:100'],
             'occupation' => ['nullable', 'string', 'max:150'],
             'email' => ['nullable', 'email:rfc', 'max:254'],
         ];
@@ -27,9 +30,9 @@ trait ProfileContactFields
                 return;
             }
             $profile = $this->route('patient_profile');
-            $province = $this->input('province', $profile?->province);
-            $district = $this->input('district', $profile?->district);
-            $ward = $this->input('ward', $profile?->ward);
+            $province = $this->exists('province') ? $this->input('province') : $profile?->province;
+            $district = $this->exists('district') ? $this->input('district') : $profile?->district;
+            $ward = $this->exists('ward') ? $this->input('ward') : $profile?->ward;
             $options = app(ProfileAddressCatalog::class)->options($province, $district);
             foreach (['province' => ['provinces', 'Tỉnh/thành không có trong danh mục địa chỉ đã chọn.'],
                 'district' => ['districts', 'Quận/huyện không thuộc tỉnh/thành đã chọn.'],

@@ -79,7 +79,8 @@ class DoctorBookingService
     {
         $query = Booking::query()->where('booking_type', 'doctor');
         if ($forDoctor) {
-            $query->where('doctor_id', $this->slots->doctorFor($actor)->id);
+            $query->where('doctor_id', $this->slots->doctorFor($actor)->id)
+                ->with(['doctor:id,user_id,hospital_id,deleted_at', 'ticket:id,booking_id,status']);
         } else {
             $query->where('user_id', $actor->id);
         }
@@ -96,6 +97,13 @@ class DoctorBookingService
         $this->authorize($actor, $booking);
 
         return $booking;
+    }
+
+    public function checkIn(User $actor, int $id, ?string $ipAddress): Booking
+    {
+        return $this->machine->apply($this->detail($actor, $id), BookingEvent::T09, $actor, [
+            'ip_address' => $ipAddress,
+        ]);
     }
 
     public function decide(User $actor, int $id, bool $approve, array $data): Booking

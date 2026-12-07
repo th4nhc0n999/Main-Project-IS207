@@ -10,7 +10,7 @@ class ProfileDeletionBlockedException extends Exception
     protected string $errorCode;
 
     public function __construct(
-        string $message = 'Hồ sơ đang có lịch khám chờ xử lý, không thể xóa.',
+        string $message = 'Không thể xóa hồ sơ vì đang có lịch khám chờ thanh toán, chờ duyệt hoặc đã xác nhận. Vui lòng hoàn tất hoặc hủy lịch trước khi xóa.',
         string $errorCode = 'EX-PRF-06',
         int $code = 400
     ) {

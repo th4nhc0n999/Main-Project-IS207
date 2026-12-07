@@ -5,7 +5,6 @@ import DoctorBookingRows from './DoctorBookingRows'
 import DoctorBookingDetail from './DoctorBookingDetail'
 import DoctorEmergencyCancellation from './DoctorEmergencyCancellation'
 import { apiErrorMessage, bookingStatuses } from './bookingPresentation'
-import client from '@/api/axiosClient'
 
 export default function DoctorBookingList({ revision: externalRevision, onChanged }) {
   const [date, setDate] = useState('')
@@ -17,19 +16,19 @@ export default function DoctorBookingList({ revision: externalRevision, onChange
   const [emergencyId, setEmergencyId] = useState(null)
   const [notice, setNotice] = useState('')
   const [issue, setIssue] = useState('')
-  const [completing, setCompleting] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const submitting = useRef(false)
-  async function complete(id) {
+  async function updateAppointment(action, id, message) {
     if (submitting.current) return
     submitting.current = true
-    setCompleting(true); setIssue(''); setNotice('')
+    setUpdating(true); setIssue(''); setNotice('')
     try {
-      await client.post('/doctor/appointments/' + id + '/complete')
-      setNotice('Đã hoàn tất khám.')
+      await action(id)
+      setNotice(message)
       refresh(value => value + 1)
       onChanged?.()
     } catch (error) { setIssue(apiErrorMessage(error)) }
-    finally { submitting.current = false; setCompleting(false) }
+    finally { submitting.current = false; setUpdating(false) }
   }
   const request = `${date}:${status}:${page}:${revision}:${externalRevision}`
   const current = result?.request === request ? result : null
@@ -58,7 +57,8 @@ export default function DoctorBookingList({ revision: externalRevision, onChange
       <DoctorBookingRows bookings={data.items} renderActions={booking => <>
         <Button variant="outline" className="min-h-11" onClick={() => setDetailId(booking.id)}>Chi tiết</Button>
         {booking.status === 'confirmed' && <Button variant="outline" className="min-h-11 text-[#842E25]" onClick={() => { setIssue(''); setNotice(''); setEmergencyId(booking.id) }}>Nghỉ đột xuất</Button>}
-        {booking.status === 'checked_in' && <Button className="min-h-11" disabled={completing} onClick={() => complete(booking.id)}>Hoàn tất khám</Button>}
+        {booking.can_check_in && <Button className="min-h-11" disabled={updating} onClick={() => updateAppointment(doctorBookingApi.checkIn, booking.id, 'Đã tiếp nhận bệnh nhân.')}>Tiếp nhận</Button>}
+        {booking.status === 'checked_in' && <Button className="min-h-11" disabled={updating} onClick={() => updateAppointment(doctorBookingApi.complete, booking.id, 'Đã hoàn tất khám.')}>Hoàn tất khám</Button>}
       </>}/>}
     {data && data.pagination.last_page > 1 && <nav aria-label="Phân trang lịch khám" className="mt-5 flex flex-wrap items-center justify-end gap-3">
       <Button variant="outline" className="min-h-11" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Trang trước</Button>

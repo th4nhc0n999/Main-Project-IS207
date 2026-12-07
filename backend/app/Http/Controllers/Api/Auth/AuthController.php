@@ -179,6 +179,52 @@ class AuthController extends Controller
     }
 
     /**
+     * Update authenticated user's basic account info (name, optional phone).
+     */
+    public function updateAccount(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'regex:/^(0[3|5|7|8|9])[0-9]{8}$/'],
+        ]);
+
+        return DB::transaction(function () use ($request, $validated, $auditLogger) {
+            $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            $user->name = trim($validated['name']);
+            $user->phone = $validated['phone'] ?? null;
+            $user->save();
+
+            $auditLogger->log(
+                AuditEvent::AU_20,
+                'user',
+                $user->id,
+                $user,
+                ['updated_fields' => array_keys($validated)],
+                'Cập nhật thông tin tài khoản cá nhân',
+                $request->ip()
+            );
+
+            $userData = [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'role' => $user->role,
+                'status' => $user->status instanceof UserStatus ? $user->status->value : (string) $user->status,
+                'hospital_id' => $user->hospital_id,
+            ];
+
+            return response()->json([
+                'message' => 'Cập nhật thông tin tài khoản thành công!',
+                'user' => $userData,
+                'data' => [
+                    'user' => $userData,
+                ],
+            ]);
+        });
+    }
+
+    /**
      * Handle user logout (AU-04).
      */
     public function logout(Request $request, AuditLogger $auditLogger): JsonResponse

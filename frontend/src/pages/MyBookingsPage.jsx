@@ -2,7 +2,7 @@ import ProfileModal from '@/components/ProfileModal'
 import BookingSignIn from '@/components/BookingSignIn'
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { Calendar, Clock, User, Stethoscope, CheckCircle2, AlertCircle, XCircle, Search, Printer, RotateCcw, Plus, Pencil, Trash2, LogOut, ShieldCheck, UserCheck, X, Loader2, Check, Building2 } from "lucide-react"
+import { Calendar, Clock, User, Stethoscope, CheckCircle2, AlertCircle, XCircle, Search, Printer, RotateCcw, Plus, Pencil, Trash2, LogOut, ShieldCheck, UserCheck, X, Loader2, Check, Building2, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { 
   formatCurrency, 
@@ -13,7 +13,9 @@ import {
   fetchUserBookings, 
   cancelUserBooking, 
   fetchPatientProfiles, 
+  fetchArchivedPatientProfiles,
   deletePatientProfile as apiDeletePatientProfile,
+  restorePatientProfile as apiRestorePatientProfile,
   updateCurrentUser,
   logoutUser
 } from "@/api/profileApi"
@@ -55,7 +57,8 @@ function MyBookingsWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Active main tab: 'bookings' | 'profiles' | 'account'
-  const activeMainTab = searchParams.get("tab") || "bookings"
+  const requestedTab = searchParams.get("tab") || "bookings"
+  const activeMainTab = canManageProfiles ? requestedTab : "account"
   const setMainTab = (tab) => {
     setSearchParams({ tab })
   }
@@ -152,19 +155,33 @@ function MyBookingsWorkspace() {
   // STATE: PATIENT PROFILES (CRUD)
   // ==========================================
   const [profiles, setProfiles] = useState([])
+  const [archivedProfiles, setArchivedProfiles] = useState([])
+  const [restoringId, setRestoringId] = useState(null)
   const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [editingProfile, setEditingProfile] = useState(null)
   const [deletingProfile, setDeletingProfile] = useState(null)
   const [profileActionMsg, setProfileActionMsg] = useState("")
   const [profileErrorMsg, setProfileErrorMsg] = useState("")
+  const [revealedProfiles, setRevealedProfiles] = useState({})
+  const [revealingId, setRevealingId] = useState(null)
 
   // Fetch patient profiles
   const loadProfiles = useCallback(async () => {
     if (!canManageProfiles || activeMainTab !== "profiles") return
     try {
-      const res = await fetchPatientProfiles()
-      if (res.data) {
-        setProfiles(res.data)
+      const [activeRes, archivedRes] = await Promise.allSettled([
+        fetchPatientProfiles(),
+        fetchArchivedPatientProfiles(),
+      ])
+      if (activeRes.status === "fulfilled" && activeRes.value?.data) {
+        setProfiles(activeRes.value.data)
+      } else if (activeRes.status === "rejected") {
+        console.error("Lỗi tải hồ sơ bệnh nhân:", activeRes.reason)
+      }
+      if (archivedRes.status === "fulfilled" && archivedRes.value?.data) {
+        setArchivedProfiles(archivedRes.value.data)
+      } else if (archivedRes.status === "rejected") {
+        console.error("Lỗi tải hồ sơ đã lưu trữ:", archivedRes.reason)
       }
     } catch (err) {
       console.error("Lỗi tải hồ sơ bệnh nhân:", err)
@@ -189,9 +206,33 @@ function MyBookingsWorkspace() {
       setProfileModalOpen(true)
     } catch (error) { setProfileErrorMsg(error.message) }
   }
+  const handleToggleRevealProfile = async (item) => {
+    if (!canManageProfiles) return
+    if (revealedProfiles[item.id]) {
+      setRevealedProfiles((previous) => {
+        const next = { ...previous }
+        delete next[item.id]
+        return next
+      })
+      return
+    }
+    setProfileErrorMsg("")
+    setRevealingId(item.id)
+    try {
+      const res = await fetchEditableProfile(item.id)
+      if (res?.data) {
+        setRevealedProfiles((previous) => ({ ...previous, [item.id]: res.data }))
+      }
+    } catch (error) {
+      setProfileErrorMsg(error.message || "Không thể hiển thị đầy đủ thông tin hồ sơ.")
+    } finally {
+      setRevealingId(null)
+    }
+  }
   const profileSaved = () => {
     setProfileErrorMsg("")
     setProfileActionMsg('Đã lưu hồ sơ bệnh nhân.')
+    setRevealedProfiles({})
     loadProfiles()
   }
 
@@ -201,16 +242,40 @@ function MyBookingsWorkspace() {
     setProfileErrorMsg("")
     setProfileActionMsg("")
     try {
-      const res = await apiDeletePatientProfile(deletingProfile.id)
+      const deletedId = deletingProfile.id
+      const res = await apiDeletePatientProfile(deletedId)
       setProfileActionMsg(res.message || `Đã xóa hồ sơ "${deletingProfile.full_name}" thành công!`)
       setDeletingProfile(null)
+      setRevealedProfiles((previous) => {
+        const next = { ...previous }
+        delete next[deletedId]
+        return next
+      })
       loadProfiles()
       setTimeout(() => setProfileActionMsg(""), 5000)
     } catch (err) {
-      const errorCode = err.raw?.response?.data?.error_code
-      const msg = errorCode ? `[${errorCode}] ${err.message}` : (err.message || "Không thể xóa hồ sơ bệnh nhân này")
-      setProfileErrorMsg(msg)
+      setProfileErrorMsg(err.message || "Không thể xóa hồ sơ bệnh nhân này.")
       setDeletingProfile(null)
+    }
+  }
+
+  // Restore archived profile
+  const handleRestoreProfile = async (item) => {
+    if (!canManageProfiles) return
+    setProfileErrorMsg("")
+    setProfileActionMsg("")
+    setRestoringId(item.id)
+    try {
+      const res = await apiRestorePatientProfile(item.id)
+      setProfileActionMsg(res.message || `Đã khôi phục hồ sơ "${item.full_name}" thành công.`)
+      setRevealedProfiles({})
+      loadProfiles()
+      setTimeout(() => setProfileActionMsg(""), 5000)
+    } catch (err) {
+      const errMsg = Object.values(err.errors || {}).flat().join(" ") || err.message || "Không thể khôi phục hồ sơ bệnh nhân."
+      setProfileErrorMsg(errMsg)
+    } finally {
+      setRestoringId(null)
     }
   }
 
@@ -235,19 +300,21 @@ function MyBookingsWorkspace() {
     setAccountErrorMsg("")
 
     try {
+      const normalizedPhone = accountForm.phone?.trim() || null
       const res = await updateCurrentUser({
-        name: accountForm.name,
-        phone: accountForm.phone,
+        name: accountForm.name.trim(),
+        phone: normalizedPhone,
       })
-      updateUserProfile({
-        name: accountForm.name,
-        phone: accountForm.phone,
+      updateUserProfile(res.user || {
+        name: accountForm.name.trim(),
+        phone: normalizedPhone,
       })
       setAccountDraft({})
       setAccountSuccessMsg(res.message || "Cập nhật thông tin tài khoản thành công!")
       setTimeout(() => setAccountSuccessMsg(""), 4000)
     } catch (err) {
-      setAccountErrorMsg(err.message || "Cập nhật tài khoản thất bại")
+      const errMsg = Object.values(err.errors || {}).flat().join(' ') || err.message || "Cập nhật tài khoản thất bại"
+      setAccountErrorMsg(errMsg)
     } finally {
       setSavingAccount(false)
     }
@@ -306,7 +373,7 @@ function MyBookingsWorkspace() {
                     <div>
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/80 border border-sage-200 text-[11px] font-semibold text-sage-800 shadow-xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {user?.role === "admin" ? "🛡️ Quản trị viên" : "🩺 Bệnh nhân"}
+                        {getRoleLabel(user?.role)}
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">
                         {user?.email || "Chưa cập nhật email"} {user?.phone ? `• ${user.phone}` : ""}
@@ -333,29 +400,60 @@ function MyBookingsWorkspace() {
                   <Badge variant="info" className="text-[10px] py-0.5">
                     {getRoleLabel(user?.role)}
                   </Badge>
-                  <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
-                    Tìm bác sĩ và bệnh viện uy tín.<br />
-                    Chọn thời gian khám phù hợp với bạn.
-                  </p>
+                  {canManageProfiles ? (
+                    <>
+                      <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
+                        Tìm bác sĩ và bệnh viện uy tín.<br />
+                        Chọn thời gian khám phù hợp với bạn.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs sm:text-sm text-[#49584c] mt-2 max-w-md leading-relaxed">
+                      Quản lý thông tin tài khoản cá nhân và truy cập màn hình tác nghiệp theo vai trò của bạn.
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link
-                    to="/dat-kham/bac-si"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
-                  >
-                    <Stethoscope className="w-4 h-4" />
-                    <span>Đặt lịch bác sĩ</span>
-                  </Link>
+                {canManageProfiles ? (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Link
+                      to="/dat-kham/bac-si"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                    >
+                      <Stethoscope className="w-4 h-4" />
+                      <span>Đặt lịch bác sĩ</span>
+                    </Link>
 
-                  <Link
-                    to="/dat-kham/benh-vien"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#2d5a27] border border-[#a4b3a1] text-xs sm:text-sm font-semibold shadow-xs transition-all"
-                  >
-                    <Building2 className="w-4 h-4" />
-                    <span>Đặt lịch bệnh viện</span>
-                  </Link>
-                </div>
+                    <Link
+                      to="/dat-kham/benh-vien"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#2d5a27] border border-[#a4b3a1] text-xs sm:text-sm font-semibold shadow-xs transition-all"
+                    >
+                      <Building2 className="w-4 h-4" />
+                      <span>Đặt lịch bệnh viện</span>
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    {user?.role === "doctor" && (
+                      <Link
+                        to="/doctor/appointments"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                      >
+                        <Stethoscope className="w-4 h-4" />
+                        <span>Lịch tiếp khám của tôi</span>
+                      </Link>
+                    )}
+                    {user?.role === "staff" && (
+                      <Link
+                        to="/check-in"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2d5a27] hover:bg-[#234831] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                        <span>Màn hình tiếp nhận QR</span>
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Image column */}
@@ -371,7 +469,7 @@ function MyBookingsWorkspace() {
 
           {/* Navigation Tabs (All on the same page) */}
           <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-slate-100 scrollbar-none">
-            <button
+            {canManageProfiles && <button
               onClick={() => setMainTab("bookings")}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                 activeMainTab === "bookings"
@@ -386,7 +484,7 @@ function MyBookingsWorkspace() {
               }`}>
                 {bookings.length}
               </span>
-            </button>
+            </button>}
 
             {canManageProfiles && <button
               onClick={() => setMainTab("profiles")}
@@ -767,6 +865,11 @@ function MyBookingsWorkspace() {
                     .toUpperCase() || "BN"
 
                   const isSelf = p.relationship?.toLowerCase().includes("bản thân") || p.relationship === "self"
+                  const unmasked = revealedProfiles[p.id]
+                  const isRevealed = Boolean(unmasked)
+                  const isRevealing = revealingId === p.id
+                  const shown = unmasked || p
+                  const fullAddress = [shown.address, shown.ward, shown.district, shown.province].filter(Boolean).join(", ")
 
                   return (
                     <div
@@ -780,9 +883,9 @@ function MyBookingsWorkspace() {
                               {initials}
                             </div>
                             <div>
-                              <h3 className="font-bold text-slate-900 text-sm">{p.full_name}</h3>
+                              <h3 className="font-bold text-slate-900 text-sm">{shown.full_name}</h3>
                               <span className="text-[11px] font-semibold text-sage-600 bg-sage-50 px-2 py-0.5 rounded-md border border-sage-100">
-                                {p.relationship || "Người thân"}
+                                {shown.relationship || "Người thân"}
                               </span>
                             </div>
                           </div>
@@ -797,35 +900,70 @@ function MyBookingsWorkspace() {
                         <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
                           <div className="flex items-center justify-between">
                             <span className="text-slate-600">Ngày sinh:</span>
-                            <span className="font-medium text-slate-800">{formatDateVN(p.dob?.split("T")[0])}</span>
+                            <span className="font-medium text-slate-800">{formatDateVN(shown.dob?.split("T")[0])}</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-slate-600">Giới tính:</span>
                             <span className="font-medium text-slate-800">
-                              {p.gender === "male" ? "Nam" : p.gender === "female" ? "Nữ" : "Khác"}
+                              {shown.gender === "male" ? "Nam" : shown.gender === "female" ? "Nữ" : "Khác"}
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-slate-600">Số điện thoại:</span>
-                            <span className="font-medium text-slate-800">{p.phone || "Chưa cập nhật"}</span>
+                            <span className="font-medium text-slate-800">{shown.phone || "Chưa cập nhật"}</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-slate-600">CCCD / Định danh:</span>
-                            <span className="font-medium text-slate-800">{p.identity_card_number || "Chưa cập nhật"}</span>
+                            <span className="font-medium text-slate-800">{shown.identity_card_number || "Chưa cập nhật"}</span>
                           </div>
-                          {p.health_insurance_code && (
+                          {isRevealed && shown.identity_card_number && (shown.identity_card_issue_place || shown.identity_card_expiry_date) && (
+                            <>
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-slate-600 shrink-0">Nơi cấp:</span>
+                                <span className="font-medium text-slate-800 text-right">
+                                  {shown.identity_card_issue_place || "Chưa cập nhật"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-600">Ngày hết hạn:</span>
+                                <span className="font-medium text-slate-800">
+                                  {shown.identity_card_expiry_date ? formatDateVN(shown.identity_card_expiry_date.split("T")[0]) : "Chưa cập nhật"}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                          {shown.health_insurance_code && (
                             <div className="flex items-center justify-between">
                               <span className="text-slate-600">Mã BHYT:</span>
-                              <span className="font-medium text-slate-800">{p.health_insurance_code}</span>
+                              <span className="font-medium text-slate-800">{shown.health_insurance_code}</span>
                             </div>
                           )}
-                          {p.guardian_name && (
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-600">Người giám hộ:</span>
+                          {shown.guardian_name && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-600 shrink-0">Người giám hộ:</span>
                               <span className="font-medium text-slate-800 text-right">
-                                {p.guardian_name}
-                                {p.guardian_phone ? ` (${p.guardian_phone})` : ""}
+                                {shown.guardian_name}
+                                {shown.guardian_relationship ? ` (${shown.guardian_relationship})` : ""}
+                                {shown.guardian_phone ? ` - ${shown.guardian_phone}` : ""}
                               </span>
+                            </div>
+                          )}
+                          {isRevealed && shown.ethnicity && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-600">Dân tộc:</span>
+                              <span className="font-medium text-slate-800">{shown.ethnicity}</span>
+                            </div>
+                          )}
+                          {isRevealed && fullAddress && (
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-slate-600 shrink-0">Địa chỉ:</span>
+                              <span className="font-medium text-slate-800 text-right">{fullAddress}</span>
+                            </div>
+                          )}
+                          {isRevealed && shown.email && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-600 shrink-0">Email:</span>
+                              <span className="font-medium text-slate-800 text-right break-all">{shown.email}</span>
                             </div>
                           )}
                         </div>
@@ -833,6 +971,25 @@ function MyBookingsWorkspace() {
 
                       {/* Profile Card Actions */}
                       <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          disabled={isRevealing}
+                          onClick={() => handleToggleRevealProfile(p)}
+                          aria-label={isRevealed ? `Ẩn thông tin ${p.full_name}` : `Xem thông tin ${p.full_name}`}
+                          className="mr-auto text-slate-700 hover:text-slate-900 hover:bg-slate-50 border-slate-300 text-xs h-8"
+                        >
+                          {isRevealing ? (
+                            <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                          ) : isRevealed ? (
+                            <EyeOff className="w-3.5 h-3.5 mr-1" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5 mr-1" />
+                          )}
+                          {isRevealed ? "Ẩn" : "Xem"}
+                        </Button>
+
                         <Button
                           variant="outline"
                           size="sm"
@@ -856,6 +1013,103 @@ function MyBookingsWorkspace() {
                     </div>
                   )
                 })}
+              </div>
+            )}
+
+            {archivedProfiles.length > 0 && (
+              <div className="pt-4 border-t border-slate-200 space-y-4">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-800">
+                    Hồ sơ đã lưu trữ ({archivedProfiles.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Các hồ sơ từng có lịch khám hoặc đã tiếp nhận được lưu trữ để bảo toàn lịch sử. Bạn có thể khôi phục khi cần dùng lại.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {archivedProfiles.map((p) => {
+                    const initials = p.full_name
+                      ?.split(" ")
+                      .map((n) => n[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase() || "BN"
+                    const isRestoring = restoringId === p.id
+
+                    return (
+                      <div
+                        key={p.id}
+                        className="bg-slate-50/80 rounded-2xl border border-dashed border-slate-300 p-5 flex flex-col justify-between space-y-4"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-11 h-11 rounded-xl bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-sm shrink-0">
+                                {initials}
+                              </div>
+                              <div>
+                                <h4 className="font-bold text-slate-800 text-sm">{p.full_name}</h4>
+                                <span className="text-[11px] font-medium text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                                  {p.relationship || "Người thân"}
+                                </span>
+                              </div>
+                            </div>
+
+                            <Badge variant="secondary" className="text-[10px] py-0 shrink-0">
+                              Đã lưu trữ
+                            </Badge>
+                          </div>
+
+                          <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-200/70">
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-500">Ngày sinh:</span>
+                              <span className="font-medium text-slate-700">{formatDateVN(p.dob?.split("T")[0])}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-500">Số điện thoại:</span>
+                              <span className="font-medium text-slate-700">{p.phone || "Chưa cập nhật"}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-slate-500">CCCD / Định danh:</span>
+                              <span className="font-medium text-slate-700">{p.identity_card_number || "Chưa cập nhật"}</span>
+                            </div>
+                            {p.health_insurance_code && (
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Mã BHYT:</span>
+                                <span className="font-medium text-slate-700">{p.health_insurance_code}</span>
+                              </div>
+                            )}
+                            {p.deleted_at && (
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Ngày lưu trữ:</span>
+                                <span className="font-medium text-slate-700">{formatDateVN(p.deleted_at.split("T")[0])}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end pt-3 border-t border-slate-200/70">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            disabled={restoringId !== null}
+                            onClick={() => handleRestoreProfile(p)}
+                            className="text-sage-700 hover:text-sage-800 hover:bg-sage-50 border-sage-300 bg-white text-xs h-8"
+                          >
+                            {isRestoring ? (
+                              <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                            )}
+                            {isRestoring ? "Đang khôi phục..." : "Khôi phục"}
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -980,8 +1234,8 @@ function MyBookingsWorkspace() {
             </div>
 
             <p className="text-xs text-slate-600">
-              Bạn có chắc chắn muốn xóa hồ sơ của <strong>{deletingProfile.full_name}</strong> ({deletingProfile.relationship})? 
-              Hành động này không thể hoàn tác.
+              Bạn có chắc chắn muốn xóa hồ sơ của <strong>{deletingProfile.full_name}</strong> ({deletingProfile.relationship})?{" "}
+              Nếu hồ sơ đã có lịch sử khám hoặc đã tiếp nhận, hồ sơ sẽ được chuyển vào mục lưu trữ và có thể khôi phục lại. Nếu chưa từng đặt lịch, hồ sơ sẽ bị xóa vĩnh viễn.
             </p>
 
             <div className="pt-2 flex justify-end gap-2">

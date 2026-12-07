@@ -21,15 +21,15 @@ Không cần chạy lại toàn bộ seeder hoặc import lại database.
 
 Kiểm tra phần bổ sung: 22 bài kiểm thử lịch bệnh viện/phiếu khám và lịch cuốn chiếu đạt 218 assertions; bài kiểm tra bổ sung tại mốc đúng 24 giờ và sau cutoff 1 giây đạt 12 assertions. Pint đạt cho service, command, controller, cấu hình, scheduler và bộ test mới. `schedule:list` nhận diện tác vụ bổ sung lịch mỗi phút. Kiểm thử dùng MySQL `medsi_test` có kiểm tra tên database và rollback, không cập nhật database triển khai.
 
-Nguồn yêu cầu: Fix_Dat_lich.md trong Downloads. Người giao việc chọn **lựa chọn 2: bổ sung lưu toàn bộ trường trên form vào database/API**. Không thay CCCD thành bắt buộc, không gỡ đặt khám bệnh viện/trả tại cơ sở và không đổi quyền tiếp nhận tại phòng khám tư.
+Nguồn yêu cầu: Fix_Dat_lich.md trong Downloads. Người giao việc chọn **lựa chọn 2: bổ sung lưu toàn bộ trường trên form vào database/API** (sau đó bổ sung migration cột `identity_card_issue_place`, `identity_card_expiry_date` và quy tắc đồng bộ: Địa chỉ 3 cấp + Dân tộc bắt buộc; CCCD kèm Nơi cấp & Ngày hết hạn bắt buộc từ đủ 14 tuổi hoặc khi có nhập CCCD; giám hộ bắt buộc dưới 18 tuổi; SĐT/BHYT/địa chỉ cụ thể/nghề nghiệp/email giữ tùy chọn). Không gỡ đặt khám bệnh viện/trả tại cơ sở và không đổi quyền tiếp nhận tại phòng khám tư.
 
 ## Đối soát tám việc
 
 | Việc | Thay đổi và nghiệm thu |
 |---|---|
-| Ca khám mẫu | SlotSeeder tạo ca 30 phút/capacity 1 cho tất cả bác sĩ trong 7 ngày tới. Chạy lại không ghi đè count/status/capacity của ca đã có. CLI medsi:prepare-booking-demo thêm ca còn chỗ cách ít nhất 120 phút, cùng một booking đã thanh toán giả lập, được bác sĩ duyệt và có phiếu. Chuỗi nghiệp vụ đi qua dịch vụ/STM, không sửa status trực tiếp. |
-| Lưu trường hồ sơ | Thêm migration nullable cho province, district, ward, address, ethnicity, occupation, email. Model/validation/service/resource/API và ba nơi tạo/sửa dùng cùng ProfileModal. Tạo/sửa → reload → mode=edit đọc lại đủ giá trị. Có thể xóa giá trị tùy chọn bằng null. |
-| Giám hộ | DOB dưới guardian_age_threshold (mặc định 16) tự hiện fieldset giám hộ, các ô bắt buộc và lỗi cạnh ô. Bỏ trống chặn gửi; hồ sơ hợp lệ tạo ngay trong bước xác nhận rồi giữ chỗ được. |
+| Ca khám mẫu | SlotSeeder tạo ca 30 phút/capacity 1 cho tất cả bác sĩ trong 7 ngày tới. Chạy lại không ghi đè count/status/capacity của ca đã có. CLI medsi:prepare-booking-demo thêm ca còn chỗ cách ít nhất 120 phút, cùng một booking đã thanh toán giả lập, được bác sĩ duyệt và có phiếu. DemoProfileTestSeeder (local) tạo sẵn 1 acc all-in-one (`demo.profile@medsi.vn`) gồm đủ 3 hồ sơ cho 3 kịch bản xóa E17 và còn chỗ tạo mới E15. |
+| Lưu trường hồ sơ | Migration thêm `province`, `district`, `ward`, `address`, `ethnicity`, `occupation`, `email` và migration tiếp theo thêm `identity_card_issue_place`, `identity_card_expiry_date`. Model/validation/service/resource/API và bốn màn dùng chung ProfileModal. Tạo/sửa → reload → mode=edit đọc lại đủ giá trị; xóa trường tùy chọn bằng null. |
+| Giám hộ & CCCD | DOB dưới `guardian_age_threshold` (18) tự hiện fieldset giám hộ, các ô bắt buộc và lỗi cạnh ô; DOB từ đủ `identity_card_age_threshold` (14) bắt buộc nhập CCCD/Định danh; hai ô Nơi cấp & Ngày hết hạn chỉ hiện trên UI khi có nhập số CCCD và bắt buộc kèm theo; Tỉnh/Quận/Phường + Dân tộc bắt buộc cho mọi hồ sơ. Bỏ trống chặn gửi; hồ sơ hợp lệ tạo ngay trong bước xác nhận rồi giữ chỗ được. |
 | Địa chỉ phụ thuộc | Bỏ các mảng giả dùng chung. Danh mục offline tỉnh → huyện → xã có kiểm tra ở API, gồm Đồng Nai/Biên Hòa/Long Khánh. Đổi tỉnh xóa huyện+xã; đổi huyện xóa xã. |
 | Lịch bác sĩ trùng | Bỏ ExistingAppointments. Lịch chỉ nằm trong tab Lịch khám; thêm Hoàn tất khám cho hàng checked_in, dùng endpoint cũ và refresh sau thành công. |
 | Không có ca | Nội dung trung tính: “Hiện chưa có ca khám có thể đặt.”, không còn ghi 7 ngày trái khoảng API 30 ngày. |
@@ -38,13 +38,13 @@ Nguồn yêu cầu: Fix_Dat_lich.md trong Downloads. Người giao việc chọn
 
 ## Phạm vi địa chỉ và dữ liệu riêng tư
 
-Form ba cấp dùng snapshot [Province Open API v1](https://provinces.open-api.vn/), 63 tỉnh/thành của danh mục **trước sắp xếp 07/2025**, đã ghi rõ trên giao diện. Nguồn phân biệt v1 cũ và v2 sau sắp xếp. Đây không phải danh mục hành chính hiện hành. JSON có source/date, nằm tại backend/resources/data/vn-addresses-legacy.json; ứng dụng không phụ thuộc mạng bên thứ ba khi người dùng nhập hồ sơ. Endpoint profile-options chỉ trả danh mục phù hợp và ngưỡng giám hộ. Không gửi dữ liệu cá nhân tới dịch vụ nguồn.
+Form ba cấp dùng snapshot [Province Open API v1](https://provinces.open-api.vn/), 63 tỉnh/thành của danh mục **trước sắp xếp 07/2025**, đã ghi rõ trên giao diện. Nguồn phân biệt v1 cũ và v2 sau sắp xếp. Đây không phải danh mục hành chính hiện hành. JSON có source/date, nằm tại backend/resources/data/vn-addresses-legacy.json; ứng dụng không phụ thuộc mạng bên thứ ba khi người dùng nhập hồ sơ. Endpoint `profile-options` trả danh mục phù hợp cùng hai ngưỡng `guardian_age_threshold` (18) và `identity_card_age_threshold` (14). Không gửi dữ liệu cá nhân tới dịch vụ nguồn.
 
-Các trường mới đều tùy chọn. Địa chỉ và điện thoại không có dấu bắt buộc. Email kiểm tra định dạng; huyện/xã không thuộc cấp trên trả lỗi 422. Bảy trường mới chỉ trả đủ cho chính chủ với mode=edit; không đưa vào snapshot lịch khám hoặc serialization nested model. Audit cập nhật chỉ ghi tên trường liên hệ đã thay đổi.
+Địa chỉ cụ thể, nghề nghiệp, email, SĐT và BHYT vẫn tùy chọn; riêng Tỉnh/Quận/Phường, Dân tộc là bắt buộc cho mọi hồ sơ, còn CCCD kèm Nơi cấp & Ngày hết hạn bắt buộc từ đủ 14 tuổi hoặc khi có nhập số CCCD. Huyện/xã không thuộc cấp trên trả lỗi 422. Các trường liên hệ và thông tin chi tiết CCCD chỉ trả đủ cho chính chủ với `mode=edit`; không đưa vào snapshot lịch khám hoặc serialization nested model. Audit cập nhật chỉ ghi tên trường đã thay đổi.
 
 ## Schema và triển khai
 
-[Schema vật lý v1.2](medsi_schema_v1.2.sql) kế thừa 14 bảng v1.1, riêng patient_profiles từ 16 thành 23 cột. Migration 2026_12_05_000001_add_patient_profile_contact_fields chỉ thêm cột nullable; không xóa hay backfill dữ liệu cũ. File SQL v1.1 giữ nguyên để tra lịch sử. medsi:schema-check mặc định v1.2, kết quả 14 bảng/0 khác biệt trong phạm vi checker.
+[Schema vật lý v1.2](medsi_schema_v1.2.sql) kế thừa 14 bảng v1.1, riêng `patient_profiles` từ 16 thành 23 cột (migration `2026_12_05_000001`) và mở rộng thêm 2 cột nullable `identity_card_issue_place`, `identity_card_expiry_date` thành 25 cột (migration `2026_12_07_000001`) mà không xóa hay backfill dữ liệu cũ. File SQL v1.1 giữ nguyên để tra lịch sử. `medsi:schema-check` mặc định v1.2, kết quả 14 bảng/0 khác biệt trong phạm vi checker.
 
 Đã chạy migration trên medsi_test và một DB browser dùng riêng, seed và kiểm tra trên đó. **Chưa áp migration hoặc seed vào DB cấu hình production. Chưa commit/push/deploy.** Docker entrypoint hiện không tự chạy migrate; cần đưa bước migration vào quy trình release trước khi bật code/API mới:
 

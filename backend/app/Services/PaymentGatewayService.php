@@ -17,9 +17,9 @@ class PaymentGatewayService
 {
     public function __construct(private BookingStateMachine $machine) {}
 
-    public function start(int $bookingId, string $method, User $user): object
+    public function start(int $bookingId, string $method, User $user, bool $simulate = false): object
     {
-        return DB::transaction(function () use ($bookingId, $method, $user) {
+        return DB::transaction(function () use ($bookingId, $method, $user, $simulate) {
             [$booking, $payment] = $this->lock($bookingId);
             $this->authorize($booking, $user);
             if (! in_array($method, ['atm', 'credit_card', 'qr_pay', 'momo'], true)) {
@@ -32,7 +32,10 @@ class PaymentGatewayService
             $pending = DB::table('payment_transactions')->where('payment_id', $payment->id)
                 ->where('status', 'pending')->first();
             if ($pending) {
-                if ($payment->method !== $method) {
+                if ($simulate) {
+                    SimulationAccess::ensureAllowed();
+                }
+                if ($payment->method !== $method || ($simulate && MomoSandboxService::isMomo($pending))) {
                     $this->invalid('Cần truy vấn giao dịch đang chờ trước khi đổi phương thức.');
                 }
 
@@ -44,13 +47,14 @@ class PaymentGatewayService
             if ($payment->method === 'store_pay') {
                 $this->invalid('Không đổi giao dịch tại quầy sang trực tuyến.');
             }
-            SimulationAccess::ensureAllowed();
-            $momo = array_key_exists($method, MomoSandboxService::METHODS) && ! config('payment.demo_gateway.enabled');
+            $momo = ! $simulate && MomoSandboxService::shouldUseSandbox($method);
             if ($momo) {
                 app(MomoSandboxService::class)->assertConfigured();
                 if ((int) $payment->total_amount < 1000 || (int) $payment->total_amount > ($method === 'credit_card' ? 10000000 : 50000000)) {
                     $this->invalid('Số tiền ngoài hạn mức của phương thức MoMo.');
                 }
+            } else {
+                SimulationAccess::ensureAllowed();
             }
             DB::table('payments')->where('id', $payment->id)->update([
                 'method' => $method, 'status' => 'pending', 'updated_at' => now(),

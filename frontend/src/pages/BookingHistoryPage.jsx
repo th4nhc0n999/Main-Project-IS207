@@ -12,6 +12,21 @@ const statuses = {
   checked_in: 'Đã tiếp nhận', completed: 'Đã khám', cancelled: 'Đã hủy', expired: 'Đã hết hạn', rejected: 'Bị từ chối', no_show: 'Vắng mặt',
 }
 
+function formatNoticeTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function getCancellationHeading(booking) {
+  if (booking.status === 'rejected') return 'Bác sĩ đã từ chối lịch hẹn này'
+  if (booking.cancelled_by_role === 'admin') return 'Quản trị viên đã hủy lịch hẹn này'
+  if (booking.cancelled_by_role === 'doctor') return 'Bác sĩ đã hủy lịch hẹn này'
+  if (booking.cancelled_by_role === 'patient') return 'Bạn đã hủy lịch hẹn này'
+  return 'Lịch hẹn đã bị hủy'
+}
+
 export default function BookingHistoryPage() {
   const { user, loading: authLoading } = useAuth()
   const [tab, setTab] = useState('upcoming')
@@ -19,7 +34,8 @@ export default function BookingHistoryPage() {
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
-  const [state, setState] = useState({ loading: true, data: [], pagination: null, error: '' })
+  const [state, setState] = useState({ loading: true, data: [], notices: [], pagination: null, error: '' })
+  const [dismissedNotices, setDismissedNotices] = useState(false)
 
   // State cho Modal hủy lịch
   const [cancellingBooking, setCancellingBooking] = useState(null)
@@ -121,6 +137,53 @@ export default function BookingHistoryPage() {
         </div>
       )}
 
+      {!dismissedNotices && Array.isArray(state.notices) && state.notices.length > 0 && (
+        <section role="region" aria-label="Thông báo hủy hoặc từ chối lịch khám" className="rounded-xl border border-rose-200 bg-rose-50/80 p-4 space-y-2.5 text-sm text-rose-950">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-rose-900">Thông báo lịch khám bị hủy / từ chối từ cơ sở y tế</strong>
+            <div className="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                onClick={() => { setTab('closed'); setStatus(''); setPage(1) }}
+                className="font-semibold text-rose-800 underline hover:text-rose-950"
+              >
+                Xem mục Đã hủy hoặc vắng
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedNotices(true)}
+                className="text-rose-700 underline hover:text-rose-950"
+              >
+                Ẩn thông báo
+              </button>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {state.notices.map((n) => (
+              <li key={n.id} className="rounded-lg border border-rose-200 bg-white/90 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div>
+                    <span className="font-mono font-bold text-slate-900">{n.code}</span>
+                    {' · '}
+                    <span className="font-semibold text-rose-800">{getCancellationHeading(n)}</span>
+                    {n.hospital_name || n.doctor_name ? ` (${n.hospital_name || n.doctor_name})` : ''}
+                  </div>
+                  <div className="text-xs text-slate-700">
+                    <strong>Lý do:</strong> {n.cancel_reason || n.reject_reason || 'Không có ghi chú'}
+                    {(n.cancelled_at || n.decided_at) && (
+                      <span className="text-slate-500"> · Lúc {formatNoticeTime(n.cancelled_at || n.decided_at)}</span>
+                    )}
+                  </div>
+                </div>
+                <Link className="text-xs font-semibold text-sage-800 underline shrink-0" to={`/bookings/${n.id}/refunds`}>
+                  Theo dõi hoàn tiền →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div role="tablist" aria-label="Trạng thái lịch khám" className="flex flex-wrap gap-2">
         {[['upcoming', 'Sắp khám'], ['completed', 'Đã khám'], ['closed', 'Đã hủy hoặc vắng']].map(([value, label]) => (
           <button
@@ -198,6 +261,20 @@ export default function BookingHistoryPage() {
               </div>
             ) : (
               <p className="text-xs text-slate-400">Phiếu khám và số thứ tự được cấp khi lịch đã xác nhận.</p>
+            )}
+
+            {(booking.status === 'cancelled' || booking.status === 'rejected') && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-950 space-y-1">
+                <p className="font-semibold text-rose-900">{getCancellationHeading(booking)}</p>
+                <p className="text-xs text-rose-900">
+                  <strong>Lý do:</strong> {booking.cancel_reason || booking.reject_reason || 'Không có ghi chú'}
+                </p>
+                {(booking.cancelled_at || booking.decided_at) && (
+                  <p className="text-xs text-rose-700">
+                    Thời điểm: {formatNoticeTime(booking.cancelled_at || booking.decided_at)}
+                  </p>
+                )}
+              </div>
             )}
 
             {/* Thanh điều hướng và nút tác vụ */}
