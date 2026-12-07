@@ -11,15 +11,17 @@ import './home.css'
 
 const tabs = [['doctor', 'Bác sĩ', Stethoscope], ['hospital', 'Bệnh viện', Hospital]]
 
-function ProviderPhoto({ src, fallback }) {
-  const [failed, setFailed] = useState(false)
-  if (!src || failed) return fallback
-
+function ProviderPhoto({ src, kind, id, fallback }) {
+  const [photoIndex, setPhotoIndex] = useState(0)
   const apiOrigin = new URL(apiClient.defaults.baseURL, window.location.href).origin
-  if (!URL.canParse(src, apiOrigin)) return fallback
+  const photos = new Set()
+  if (src && URL.canParse(src, apiOrigin)) photos.add(new URL(src, apiOrigin).href)
+  photos.add(new URL(`/media/directory/${kind}-${id}.jpg`, window.location.origin).href)
+  photos.add(new URL(`/media/directory/${kind}-1.jpg`, window.location.origin).href)
+  const photoUrl = [...photos][photoIndex]
+  if (!photoUrl) return fallback
 
-  const photoUrl = new URL(src, apiOrigin).href
-  return <img src={photoUrl} alt="" loading="lazy" onError={() => setFailed(true)}/>
+  return <img key={photoUrl} src={photoUrl} alt="" loading="lazy" onError={() => setPhotoIndex(photoIndex + 1)}/>
 }
 
 export default function HomePage() {
@@ -49,7 +51,7 @@ export default function HomePage() {
     <div className="med-doctors">{doctors.slice(0,3).map(d=>
       <article key={d.id}>
         <header>
-          <ProviderPhoto key={d.avatar_url} src={d.avatar_url} fallback={
+          <ProviderPhoto key={d.avatar_url} src={d.avatar_url} kind="doctor" id={d.id} fallback={
             <span className="med-avatar" aria-hidden="true">{d.name.trim().split(/\s+/).slice(-2).map(n=>n[0]).join('')}</span>
           }/>
           <div><small>{d.specialty}</small><h3>{d.name}</h3></div>
@@ -63,7 +65,7 @@ export default function HomePage() {
       <div className="home-facilities">{hospitals.slice(0,3).map(h=>
         <Link key={h.id} to={'/dat-lich/benh-vien?id='+h.id}>
           <div className="home-facility-cover">
-            <ProviderPhoto key={h.image_url} src={h.image_url} fallback={<Building2 size={52} aria-hidden="true"/>}/>
+            <ProviderPhoto key={h.image_url} src={h.image_url} kind="hospital" id={h.id} fallback={<Building2 size={52} aria-hidden="true"/>}/>
           </div>
           <div className="home-facility-body"><small>{h.city}</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
         </Link>)}</div>
