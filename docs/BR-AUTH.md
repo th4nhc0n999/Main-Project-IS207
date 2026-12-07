@@ -105,7 +105,7 @@ Ký hiệu:
 | 1 | Đăng ký tài khoản (`/auth/register`) | T | - | - | - | T | Bệnh nhân tự đăng ký; Admin tạo BS |
 | 2 | Đăng nhập hệ thống (`/auth/login`) | T | T | T | T | T | Kiểm tra RateLimit 5 lần/60s |
 | 3 | Đăng xuất (`/auth/logout`) | - | T [của mình] | T [của mình] | T [của mình] | T [của mình] | Thu hồi Personal Access Token |
-| 4 | Quên mật khẩu / Đặt lại mật khẩu | T | - | - | - | T | **ĐỂ SAU** (CF-52, Baseline mục 7) |
+| 4 | Quên mật khẩu / Đặt lại mật khẩu | T | T | T | T | T | Bổ sung theo yêu cầu ngày 07/12/2026: xác minh bằng liên kết email một lần, hết hạn 60 phút; không tự mở khóa hoặc kích hoạt tài khoản. |
 | 5 | Quản lý thông tin tài khoản (users) | - | X, S [của mình] | X, S [của mình] | X, S [của mình] | X, S, Xo | Admin quản lý toàn quyền |
 | 6 | Quản lý hồ sơ người bệnh (profiles) | - | X, T, S, Xo [của mình] | X [bệnh nhân khám] | - | X, S, Xo | Hiệu phụ trách S4-20..23 |
 | **II** | **CHUYÊN KHOA & CƠ SỞ Y TẾ** | | | | | | |

@@ -136,6 +136,7 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        clearSession,
         updateUserProfile,
       }}
     >

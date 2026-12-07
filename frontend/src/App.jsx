@@ -13,6 +13,7 @@ import BookingConfirmPage from "@/pages/BookingConfirmPage"
 import PaymentPage from "@/pages/PaymentPage"
 import LoginPage from "@/pages/LoginPage"
 import RegisterPage from "@/pages/RegisterPage"
+import PasswordRecoveryPage from '@/pages/PasswordRecoveryPage'
 import MyBookingsPage from "@/pages/MyBookingsPage"
 import BookingHistoryPage from "@/pages/BookingHistoryPage"
 import HospitalBookingPage from "@/pages/HospitalBookingPage"
@@ -65,6 +66,10 @@ function App() {
       <BrowserRouter>
         <ScrollToTop />
         <Routes>
+          <Route element={<PageLayout />}>
+            <Route path="/forgot-password" element={<PasswordRecoveryPage key="forgot" />} />
+            <Route path="/reset-password" element={<PasswordRecoveryPage key="reset" reset />} />
+          </Route>
           {/* All main screens use PageLayout (Navbar + Outlet + Footer) */}
           <Route element={<AccountBoundary />}>
             {/* 1. Trang chủ */}
