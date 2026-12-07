@@ -36,7 +36,8 @@ RUN sed -i -e 's/\r$//' /var/www/html/docker-entrypoint.sh \
     && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Cài đặt dependencies PHP tối ưu cho production
-RUN composer install --no-dev --optimize-autoloader --no-interaction
+RUN composer install --no-dev --optimize-autoloader --no-interaction \
+    && php artisan storage:link
 
 # Phân quyền cho storage và bootstrap/cache
 RUN mkdir -p /var/www/html/storage/framework/cache \
