@@ -28,7 +28,7 @@ class UpdatePatientProfileRequest extends FormRequest
         $ownerId = $profile?->user_id ?? $this->user()?->id;
 
         return [
-            ...$this->contactRules(true),
+            ...$this->contactRules(false),
             'full_name' => ['sometimes', 'required', 'string', 'max:150'],
             'dob' => ['sometimes', 'required', 'date', 'before_or_equal:today'],
             'gender' => ['sometimes', 'required', Rule::in(['male', 'female', 'other'])],
@@ -134,12 +134,16 @@ class UpdatePatientProfileRequest extends FormRequest
 
             $requiresIdentityCardDetails = ($age >= $cccdThreshold) || ($effectiveCccd !== '');
             if ($requiresIdentityCardDetails) {
-                if (trim((string) $effective('identity_card_issue_place')) === ''
-                    && ! $validator->errors()->has('identity_card_issue_place')) {
-                    $validator->errors()->add(
-                        'identity_card_issue_place',
-                        'Vui lòng nhập Nơi cấp CCCD/Định danh.'
-                    );
+                foreach ([
+                    'identity_card_issue_place' => 'Vui lòng nhập Nơi cấp CCCD/Định danh.',
+                    'province' => 'Vui lòng chọn Tỉnh / Thành phố.',
+                    'district' => 'Vui lòng chọn Quận / Huyện.',
+                    'ward' => 'Vui lòng chọn Phường / Xã.',
+                    'ethnicity' => 'Vui lòng nhập Dân tộc.',
+                ] as $field => $message) {
+                    if (trim((string) $effective($field)) === '' && ! $validator->errors()->has($field)) {
+                        $validator->errors()->add($field, $message);
+                    }
                 }
 
                 $effectiveExpiry = $this->exists('identity_card_expiry_date')

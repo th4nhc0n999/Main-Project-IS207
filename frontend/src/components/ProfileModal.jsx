@@ -43,6 +43,11 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
   const hasCccd = Boolean(values.identity_card_number.trim())
   const showCccdDetails = hasCccd
   const needsCccdDetails = needsCccd || hasCccd
+  const cccdLabel = !values.dob
+    ? `Số CCCD/Định danh (bắt buộc từ đủ ${cccdThreshold} tuổi)`
+    : needsCccd
+      ? 'Số CCCD/Định danh'
+      : 'Số CCCD/Định danh (tùy chọn)'
   const showGuardianSection = needsGuardian || Boolean(values.guardian_name || values.guardian_phone || values.guardian_relationship)
 
   const existingProfiles = useApi(showGuardianSection ? '/patient-profiles' : null)
@@ -57,7 +62,9 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
       ...previous,
       [name]: value,
       ...(name === 'province' ? {district:'',ward:''} : name === 'district' ? {ward:''} : {}),
-      ...(name === 'identity_card_number' && !value.trim() ? {identity_card_issue_place:'',identity_card_expiry_date:''} : {}),
+      ...(name === 'identity_card_number' && !value.trim()
+        ? {identity_card_issue_place:'',identity_card_expiry_date:'',province:'',district:'',ward:'',ethnicity:''}
+        : {}),
     }))
     if (name === 'dob' && !isUnderAge(value, guardianThreshold)) {
       guardianReqRef.current += 1
@@ -69,8 +76,12 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
     setErrors(previous => ({
       ...previous,
       [name]: null,
-      ...(name === 'dob' ? {identity_card_number: null, identity_card_issue_place: null, identity_card_expiry_date: null, guardian_name: null, guardian_phone: null, guardian_relationship: null} : {}),
-      ...(name === 'identity_card_number' && !value.trim() ? {identity_card_issue_place: null, identity_card_expiry_date: null} : {}),
+      ...(name === 'dob'
+        ? {identity_card_number: null, identity_card_issue_place: null, identity_card_expiry_date: null, province: null, district: null, ward: null, ethnicity: null, guardian_name: null, guardian_phone: null, guardian_relationship: null}
+        : {}),
+      ...(name === 'identity_card_number' && !value.trim()
+        ? {identity_card_issue_place: null, identity_card_expiry_date: null, province: null, district: null, ward: null, ethnicity: null}
+        : {}),
     }))
   }
 
@@ -157,17 +168,21 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
     if (!hasCccd && !needsCccd) {
       trimmed.identity_card_issue_place = null
       trimmed.identity_card_expiry_date = null
+      trimmed.province = null
+      trimmed.district = null
+      trimmed.ward = null
+      trimmed.ethnicity = null
     }
     const issues = {}
     if (!trimmed.full_name) issues.full_name = ['Vui lòng nhập họ và tên.']
-    if (!trimmed.province) issues.province = ['Vui lòng chọn Tỉnh / Thành phố.']
-    if (!trimmed.district) issues.district = ['Vui lòng chọn Quận / Huyện.']
-    if (!trimmed.ward) issues.ward = ['Vui lòng chọn Phường / Xã.']
-    if (!trimmed.ethnicity) issues.ethnicity = ['Vui lòng nhập Dân tộc.']
     if (needsCccd && !trimmed.identity_card_number) issues.identity_card_number = ['Số CCCD/Định danh là bắt buộc đối với bệnh nhân từ đủ ' + cccdThreshold + ' tuổi trở lên.']
     if (needsCccdDetails) {
       if (!trimmed.identity_card_issue_place) issues.identity_card_issue_place = ['Vui lòng nhập Nơi cấp CCCD/Định danh.']
       if (!trimmed.identity_card_expiry_date) issues.identity_card_expiry_date = ['Vui lòng nhập Ngày hết hạn CCCD/Định danh.']
+      if (!trimmed.province) issues.province = ['Vui lòng chọn Tỉnh / Thành phố.']
+      if (!trimmed.district) issues.district = ['Vui lòng chọn Quận / Huyện.']
+      if (!trimmed.ward) issues.ward = ['Vui lòng chọn Phường / Xã.']
+      if (!trimmed.ethnicity) issues.ethnicity = ['Vui lòng nhập Dân tộc.']
     }
     if (needsGuardian) for (const key of ['guardian_name','guardian_phone','guardian_relationship']) if (!trimmed[key]) issues[key] = ['Vui lòng nhập thông tin người giám hộ.']
     if (Object.keys(issues).length) {setErrors(issues);return}
@@ -194,19 +209,22 @@ function ProfileForm({ onClose, onCreated, onUpdated, initialData = null }) {
         {control('dob','Ngày sinh',{required:true,type:'date',max:today()})}
         {control('gender','Giới tính',{required:true,choices:['male','female','other'].map(v => v)})}
         {control('relationship','Quan hệ với chủ tài khoản',{required:true,choices:['Bản thân','Cha','Mẹ','Con','Vợ','Chồng','Khác']})}
-        {control('identity_card_number',needsCccd ? 'Số CCCD/Định danh' : 'Số CMND/CCCD (tùy chọn)',{required:needsCccd,maxLength:12,pattern:'[0-9]{9,12}',autoComplete:'off'})}
+        {control('identity_card_number',cccdLabel,{required:needsCccd,maxLength:12,pattern:'[0-9]{9,12}',autoComplete:'off'})}
         {showCccdDetails && (
           <div className="sm:col-span-2 grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <p className="text-sm font-semibold text-slate-800">Thông tin trên CCCD/Định danh (bắt buộc khi cung cấp CCCD)</p>
+              <p className="text-xs text-slate-600 mt-0.5">Địa chỉ hành chính 3 cấp ghi trên CCCD/giấy tờ</p>
+            </div>
             {control('identity_card_issue_place','Nơi cấp CCCD/Định danh',{required:needsCccdDetails,maxLength:200,placeholder:'VD: Cục Cảnh sát QLHC về TTXH'})}
             {control('identity_card_expiry_date','Ngày hết hạn CCCD/Định danh',{required:needsCccdDetails,type:'date',min:isEdit ? undefined : today()})}
+            {control('province','Tỉnh / Thành phố',{required:needsCccdDetails,choices:settings?.provinces || []})}
+            {control('district','Quận / Huyện',{required:needsCccdDetails,choices:settings?.districts || []})}
+            {control('ward','Phường / Xã',{required:needsCccdDetails,choices:settings?.wards || []})}
+            {control('ethnicity','Dân tộc',{required:needsCccdDetails,maxLength:100})}
           </div>
         )}
-        <p className="pt-1 text-sm font-semibold text-slate-700 sm:col-span-2">Thông tin cư trú (theo địa chỉ hành chính 3 cấp ghi trên CCCD/giấy tờ)</p>
-        {control('province','Tỉnh / Thành phố',{required:true,choices:settings?.provinces || []})}
-        {control('district','Quận / Huyện',{required:true,choices:settings?.districts || []})}
-        {control('ward','Phường / Xã',{required:true,choices:settings?.wards || []})}
         {control('address','Địa chỉ cụ thể (tùy chọn)',{maxLength:500})}
-        {control('ethnicity','Dân tộc',{required:true,maxLength:100})}
         {control('occupation','Nghề nghiệp (tùy chọn)',{maxLength:150})}
         {control('health_insurance_code','Mã thẻ BHYT (tùy chọn)',{maxLength:20,hint:'Nhập mã thẻ BHYT (nếu có) để cơ sở y tế hỗ trợ đối chiếu quyền lợi bảo hiểm khi tiếp nhận.'})}
         {control('email','Email (tùy chọn)',{type:'email',maxLength:254})}

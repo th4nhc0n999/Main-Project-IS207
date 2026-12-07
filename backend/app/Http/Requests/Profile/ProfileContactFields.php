@@ -3,13 +3,14 @@
 namespace App\Http\Requests\Profile;
 
 use App\Support\ProfileAddressCatalog;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 trait ProfileContactFields
 {
-    private function contactRules(bool $partial = false): array
+    private function contactRules(bool $requireCccdAddressFields = false): array
     {
-        $prefix = $partial ? ['sometimes', 'required'] : ['required'];
+        $prefix = [Rule::requiredIf($requireCccdAddressFields), 'nullable'];
 
         return [
             'province' => [...$prefix, 'string', 'max:150'],
@@ -29,9 +30,9 @@ trait ProfileContactFields
                 return;
             }
             $profile = $this->route('patient_profile');
-            $province = $this->input('province', $profile?->province);
-            $district = $this->input('district', $profile?->district);
-            $ward = $this->input('ward', $profile?->ward);
+            $province = $this->exists('province') ? $this->input('province') : $profile?->province;
+            $district = $this->exists('district') ? $this->input('district') : $profile?->district;
+            $ward = $this->exists('ward') ? $this->input('ward') : $profile?->ward;
             $options = app(ProfileAddressCatalog::class)->options($province, $district);
             foreach (['province' => ['provinces', 'Tỉnh/thành không có trong danh mục địa chỉ đã chọn.'],
                 'district' => ['districts', 'Quận/huyện không thuộc tỉnh/thành đã chọn.'],

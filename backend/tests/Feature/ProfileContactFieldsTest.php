@@ -133,7 +133,7 @@ class ProfileContactFieldsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.address', '789 Đường partial');
 
-        // Xóa trắng CCCD, nơi cấp hoặc ngày hết hạn trên hồ sơ >= 14 tuổi -> 422
+        // Xóa trắng CCCD, nơi cấp, ngày hết hạn, tỉnh/thành hoặc dân tộc trên hồ sơ >= 14 tuổi -> 422
         $this->putJson('/api/patient-profiles/'.$adultId, ['identity_card_number' => null])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['identity_card_number']);
@@ -143,6 +143,12 @@ class ProfileContactFieldsTest extends TestCase
         $this->putJson('/api/patient-profiles/'.$adultId, ['identity_card_expiry_date' => null])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['identity_card_expiry_date']);
+        $this->putJson('/api/patient-profiles/'.$adultId, ['province' => null])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['province']);
+        $this->putJson('/api/patient-profiles/'.$adultId, ['ethnicity' => null])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ethnicity']);
 
         // Sửa ngày sinh xuống dưới 18 tuổi khi chưa có thông tin giám hộ -> 422
         $this->putJson('/api/patient-profiles/'.$adultId, [
@@ -154,10 +160,6 @@ class ProfileContactFieldsTest extends TestCase
             'full_name' => 'Hồ sơ trẻ em partial',
             'dob' => now($tz)->subYears(10)->format('Y-m-d'),
             'gender' => 'female',
-            'province' => 'Thành phố Hồ Chí Minh',
-            'district' => 'Quận 1',
-            'ward' => 'Phường Bến Nghé',
-            'ethnicity' => 'Kinh',
             'relationship' => 'Con',
             'guardian_name' => 'Nguyễn Văn Cha',
             'guardian_phone' => '0901234567',
@@ -165,7 +167,7 @@ class ProfileContactFieldsTest extends TestCase
             'consent_agreed' => true,
         ])->assertCreated()->json('data.id');
 
-        // Partial update chỉ sửa địa chỉ trên trẻ < 18 vẫn 200
+        // Partial update chỉ sửa địa chỉ trên trẻ < 18 (không CCCD, không tỉnh/dân tộc) vẫn 200
         $this->putJson('/api/patient-profiles/'.$childId, ['address' => '101 Đường trẻ em'])
             ->assertOk();
         $this->getJson('/api/patient-profiles/'.$childId.'?mode=edit')
@@ -177,9 +179,9 @@ class ProfileContactFieldsTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['guardian_phone']);
 
-        // Sửa ngày sinh lên >= 14 tuổi khi chưa có CCCD -> 422
+        // Sửa ngày sinh lên >= 14 tuổi khi chưa có CCCD và thông tin trên CCCD -> 422
         $this->putJson('/api/patient-profiles/'.$childId, ['dob' => '1995-01-01'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date']);
+            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date', 'province', 'district', 'ward', 'ethnicity']);
     }
 }
