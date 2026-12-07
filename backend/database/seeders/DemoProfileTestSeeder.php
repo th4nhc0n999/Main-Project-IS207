@@ -22,7 +22,7 @@ class DemoProfileTestSeeder extends Seeder
         $password = Hash::make('Password@123');
         $expiryDate = now()->addYears(10)->format('Y-m-d');
 
-        // 1 tai khoan demo all-in-one: 4 ho so (E17-1/E17-2/E17-3 + 1 ho so tre nho < 14 tuoi) va 3 lich kham
+        // 1 tai khoan demo all-in-one: 5 ho so (E17-1/E17-2/E17-3 + tre nho < 14 tuoi + ho so checked_in) va 4 lich kham
         $demoUser = User::updateOrCreate(
             ['email' => 'demo.profile@medsi.vn'],
             [

@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
             SlotSeeder::class,      // Slots 7 ngày tới (đầy đủ 5 trạng thái)
         ]);
 
-        if (app()->environment('local')) {
+        if (! app()->environment('testing')) {
             $this->call(DemoProfileTestSeeder::class);
         }
     }
