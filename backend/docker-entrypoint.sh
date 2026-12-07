@@ -35,6 +35,10 @@ php artisan config:clear || true
 php artisan route:clear || true
 php artisan view:clear || true
 
+# Tu dong cap nhat migration va dong bo tai khoan demo E15/E17 (idempotent, khong lam sap Apache neu DB chua san sang)
+php artisan migrate --force || true
+php artisan db:seed --class=DemoProfileTestSeeder --force || true
+
 # Khoi dong scheduler xu ly het han giu cho (chay nen trong container moi phut)
 (
     while true; do
