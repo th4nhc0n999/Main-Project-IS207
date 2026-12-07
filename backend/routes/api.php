@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\ReportAdminController;
 use App\Http\Controllers\Api\Admin\SlotController;
 use App\Http\Controllers\Api\Admin\SpecialtyController;
 use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Auth\PasswordRecoveryController;
 use App\Http\Controllers\Api\Bkd\DoctorBookingController;
 use App\Http\Controllers\Api\Bkd\DoctorSelfController;
 use App\Http\Controllers\Api\Bkd\DoctorSlotController;
@@ -64,6 +65,8 @@ Route::middleware(['auth:sanctum', EnsureActiveBookingAccount::class, 'throttle:
 
 // Public Authentication
 Route::prefix('auth')->group(function () {
+    Route::post('/forgot-password', [PasswordRecoveryController::class, 'forgot'])->middleware('throttle:password-forgot');
+    Route::post('/reset-password', [PasswordRecoveryController::class, 'reset'])->middleware('throttle:password-reset');
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
 });

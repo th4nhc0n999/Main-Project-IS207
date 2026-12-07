@@ -59,6 +59,7 @@ export default function LoginPage() {
         {error && <p role="alert">{error}</p>}
         <button className="login-submit" disabled={busy}>{busy?'Đang đăng nhập…':'Đăng nhập'}<ArrowRight size={17}/></button>
       </form>
+      <p className="mt-4 text-sm"><Link to="/forgot-password" className="font-semibold text-sage-700 underline">Quên mật khẩu?</Link></p>
       <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px dashed #e2e8f0' }}>
         <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.5rem', fontWeight: 500 }}>Điền nhanh tài khoản test:</p>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

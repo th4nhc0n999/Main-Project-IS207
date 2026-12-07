@@ -5,6 +5,12 @@ import axiosClient from './axiosClient';
  * Tất cả đều trả về Promise; lỗi đã được chuẩn hóa bởi axiosClient interceptor.
  */
 const authApi = {
+  forgotPassword(email) {
+    return axiosClient.post('/auth/forgot-password', { email });
+  },
+  resetPassword(data) {
+    return axiosClient.post('/auth/reset-password', data);
+  },
   /**
    * Đăng ký tài khoản mới.
    * @param {{ name: string, email: string, password: string, password_confirmation: string, phone?: string }} data
