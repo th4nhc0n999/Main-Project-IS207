@@ -10,12 +10,22 @@ import photo from '@/assets/consultation.jpg'
 import './home.css'
 
 const tabs = [['doctor', 'Bác sĩ', Stethoscope], ['hospital', 'Bệnh viện', Hospital]]
+const dashboardPhotos = new Map([
+  ['BS.CKI Đinh Văn Hùng', 'dinh-van-hung.webp'],
+  ['BS.CKI Nguyễn Thu Hà', 'nguyen-thu-ha.webp'],
+  ['BS.CKI Phạm Quốc Bảo', 'pham-quoc-bao.webp'],
+  ['Bệnh viện Bạch Mai', 'bach-mai.webp'],
+  ['Bệnh viện Chợ Rẫy', 'cho-ray.webp'],
+  ['Bệnh viện Đa khoa Xanh Pôn', 'xanh-pon.webp'],
+])
 
-function ProviderPhoto({ src, kind, id, fallback }) {
+function ProviderPhoto({ src, kind, id, name, fallback }) {
   const [photoIndex, setPhotoIndex] = useState(0)
   const apiOrigin = new URL(apiClient.defaults.baseURL, window.location.href).origin
   const photos = new Set()
   if (src && URL.canParse(src, apiOrigin)) photos.add(new URL(src, apiOrigin).href)
+  const dashboardPhoto = dashboardPhotos.get(name)
+  if (dashboardPhoto) photos.add(new URL(`/media/dashboard/${dashboardPhoto}`, window.location.origin).href)
   photos.add(new URL(`/media/directory/${kind}-${id}.jpg`, window.location.origin).href)
   photos.add(new URL(`/media/directory/${kind}-1.jpg`, window.location.origin).href)
   const photoUrl = [...photos][photoIndex]
@@ -31,8 +41,9 @@ export default function HomePage() {
   const {data,error} = useApi('/directory')
   const hasSpecialties = Boolean(data?.specialties?.length)
   const specialties = data?.specialties || []
-  const hospitals = data?.data?.filter(item=>item.kind==='hospital') || []
-  const doctors = data?.data?.filter(item=>item.kind==='doctor') || []
+  const hospitals = data?.data?.filter(item=>item.kind==='hospital').slice(0,3) || []
+  const doctors = data?.data?.filter(item=>item.kind==='doctor').slice(0,3) || []
+  const hasDashboardPhotos = [...doctors, ...hospitals].some(provider=>dashboardPhotos.has(provider.name))
   const label = tabs.find(([key])=>key===type)[1].toLowerCase()
   return <div className="med-home"><div className="med-wrap">
     <section className="med-hero"><div className="med-copy"><h1>{user?.role === 'patient' ? <>Xin chào,<br/><em>{user.name || 'bạn'}.</em></> : <>Đặt lịch khám<br/><em>theo nhu cầu.</em></>}</h1><p>Tìm bác sĩ và bệnh viện uy tín.<br/>Chọn thời gian khám phù hợp với bạn.</p><div className="booking-entry"><Link to="/dat-kham/bac-si"><Stethoscope size={18}/>Đặt lịch bác sĩ</Link><Link to="/dat-kham/benh-vien"><Hospital size={18}/>Đặt lịch bệnh viện</Link></div></div><img src={photo} alt="Buổi tư vấn y tế"/></section>
@@ -48,10 +59,10 @@ export default function HomePage() {
     </section>
     <section><div className="med-heading"><h2>Bác sĩ khám bệnh</h2><Link to="/dat-kham/bac-si">Tất cả bác sĩ <ArrowRight size={16}/></Link></div>
     {error ? <p role="alert">Không tải được danh sách bác sĩ: {error}</p> : !data ? <p role="status">Đang tải bác sĩ…</p> : doctors.length === 0 ? <p role="status">Hiện chưa có bác sĩ trong danh mục.</p> :
-    <div className="med-doctors">{doctors.slice(0,3).map(d=>
+    <div className="med-doctors">{doctors.map(d=>
       <article key={d.id}>
         <header>
-          <ProviderPhoto key={d.avatar_url} src={d.avatar_url} kind="doctor" id={d.id} fallback={
+          <ProviderPhoto key={`${d.name}:${d.avatar_url}`} src={d.avatar_url} kind="doctor" id={d.id} name={d.name} fallback={
             <span className="med-avatar" aria-hidden="true">{d.name.trim().split(/\s+/).slice(-2).map(n=>n[0]).join('')}</span>
           }/>
           <div><small>{d.specialty}</small><h3>{d.name}</h3></div>
@@ -62,13 +73,17 @@ export default function HomePage() {
         <Link to={'/doctors/'+d.id}>Đặt lịch khám <ArrowRight size={16}/></Link>
       </article>)}</div>}</section>
     <section><div className="med-heading"><h2>Khám tại bệnh viện</h2><Link to="/dat-kham/benh-vien">Tất cả bệnh viện <ArrowRight size={16}/></Link></div>
-      <div className="home-facilities">{hospitals.slice(0,3).map(h=>
+      <div className="home-facilities">{hospitals.map(h=>
         <Link key={h.id} to={'/dat-lich/benh-vien?id='+h.id}>
           <div className="home-facility-cover">
-            <ProviderPhoto key={h.image_url} src={h.image_url} kind="hospital" id={h.id} fallback={<Building2 size={52} aria-hidden="true"/>}/>
+            <ProviderPhoto
+              key={`${h.name}:${h.image_url}`} src={h.image_url} kind="hospital" id={h.id} name={h.name}
+              fallback={<Building2 size={52} aria-hidden="true"/>}
+            />
           </div>
           <div className="home-facility-body"><small>{h.city}</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
         </Link>)}</div>
+      {hasDashboardPhotos && <a className="home-photo-credits" href="/media/dashboard/credits.html">Nguồn ảnh</a>}
     </section>
   </div></div>
 }

@@ -65,5 +65,6 @@
 .home-facilities small,.home-facilities p {font-size:13px;color:var(--med-muted)}
 .home-facilities h3 {font-weight:650;font-size:18px;margin:6px 0}
 .home-facilities strong {margin-top:auto;padding-top:16px;color:var(--med-sage)}
+.home-photo-credits {display:block;width:fit-content;margin:12px 0 0 auto;color:var(--med-muted);font-size:12px;text-decoration:underline}
 .med-copy h1 {overflow-wrap:anywhere}
 .specialty-toggle {min-height:44px;color:var(--med-sage);font-size:14px;font-weight:600}.med-specialties a {padding:12px 8px}
