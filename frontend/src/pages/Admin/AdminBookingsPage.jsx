@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
-  CreditCard,
   Eye,
   PlayCircle,
   RefreshCw,
@@ -197,23 +196,6 @@ function AdminBookingsContent() {
     }
   }
 
-  const handleConfirmPayment = async (booking) => {
-    setBusyId(booking.id)
-    setFeedback(null)
-    try {
-      const res = await adminApi.demoSimulatePayment(booking.id, "Quản trị viên xác nhận thanh toán trực tiếp")
-      setFeedback({
-        type: "success",
-        text: res?.message || `Đã xác nhận thanh toán cho lịch #${booking.code}.`,
-      })
-      setRevision((r) => r + 1)
-    } catch (err) {
-      setFeedback({ type: "error", text: err?.message || "Xác nhận thanh toán thất bại." })
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   const handleApproveBooking = async (booking) => {
     setBusyId(booking.id)
     setFeedback(null)
@@ -321,7 +303,7 @@ function AdminBookingsContent() {
         badge="Quản Trị Lịch Hẹn"
         badgeIcon={ClipboardList}
         title="Quản Lý Lịch Hẹn & Xử Lý Vắng Mặt"
-        subtitle="Theo dõi toàn bộ 9 trạng thái lịch khám, điều phối duyệt/thanh toán và xử lý trường hợp vắng mặt."
+        subtitle="Theo dõi toàn bộ 9 trạng thái lịch khám, điều phối duyệt lịch và xử lý trường hợp vắng mặt."
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -531,18 +513,6 @@ function AdminBookingsContent() {
 
                             <td className="py-4 px-4 text-right">
                               <div className="flex flex-wrap justify-end gap-1.5">
-                                {b.status === "pending_payment" && b.payment?.method !== "store_pay" && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    disabled={isBusy}
-                                    onClick={() => handleConfirmPayment(b)}
-                                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
-                                  >
-                                    <CreditCard className="w-3.5 h-3.5 mr-1" />
-                                    <span>Xác nhận thanh toán</span>
-                                  </Button>
-                                )}
                                 {b.status === "confirmed" && (
                                   <>
                                     <Button

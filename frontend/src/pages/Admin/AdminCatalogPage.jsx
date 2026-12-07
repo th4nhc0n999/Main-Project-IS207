@@ -14,8 +14,6 @@ import {
   Tag,
   Trash2,
   Unlock,
-  UserPlus,
-  Users,
 } from "lucide-react"
 import adminApi from "@/api/adminApi"
 import AdminGuard from "@/components/admin/AdminGuard"
@@ -25,7 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { SLOT_STATUS_META, USER_STATUS_LABELS, formatDateVN, formatVnd } from "@/lib/adminFormatters"
+import { SLOT_STATUS_META, formatDateVN, formatVnd } from "@/lib/adminFormatters"
 
 function addMinutesToTime(hhmm, minutesToAdd) {
   if (!hhmm || !/^\d{2}:\d{2}/.test(hhmm)) return hhmm
@@ -52,7 +50,6 @@ function AdminCatalogContent() {
     hospitals: [],
     examTypes: [],
     slots: [],
-    staffAccounts: [],
     error: null,
   })
 
@@ -69,7 +66,6 @@ function AdminCatalogContent() {
   const [doctorModal, setDoctorModal] = useState(null)
   const [hospitalModal, setHospitalModal] = useState(null)
   const [examTypeModal, setExamTypeModal] = useState(null)
-  const [staffModal, setStaffModal] = useState(null)
 
   // New slot form
   const [slotForm, setSlotForm] = useState(() => ({
@@ -92,9 +88,8 @@ function AdminCatalogContent() {
       adminApi.getHospitals(),
       adminApi.getExamTypes(),
       adminApi.getSlots(),
-      adminApi.getStaffAccounts().catch(() => ({ data: [] })),
     ])
-      .then(([specRes, docRes, hospRes, examRes, slotRes, staffRes]) => {
+      .then(([specRes, docRes, hospRes, examRes, slotRes]) => {
         if (!cancelled) {
           setCatalogState({
             key: requestKey,
@@ -103,7 +98,6 @@ function AdminCatalogContent() {
             hospitals: Array.isArray(hospRes?.data) ? hospRes.data : [],
             examTypes: Array.isArray(examRes?.data) ? examRes.data : [],
             slots: Array.isArray(slotRes?.data) ? slotRes.data : [],
-            staffAccounts: Array.isArray(staffRes?.data) ? staffRes.data : [],
             error: null,
           })
         }
@@ -123,7 +117,7 @@ function AdminCatalogContent() {
     }
   }, [requestKey])
 
-  const { specialties, doctors, hospitals, examTypes, slots, staffAccounts } = catalogState
+  const { specialties, doctors, hospitals, examTypes, slots } = catalogState
   const isLoading = catalogState.key !== requestKey
   const loadError = catalogState.key === requestKey ? catalogState.error : null
 
@@ -346,35 +340,6 @@ function AdminCatalogContent() {
 
   const handleDeleteHospital = (hosp) =>
     runMutation(() => adminApi.deleteHospital(hosp.id), `Đã ngừng hoạt động ${hosp.name}.`)
-
-  // -----------------------------------------------------------------------
-  // Staff Account Handlers
-  // -----------------------------------------------------------------------
-  const openCreateStaff = (hospitalId = "") =>
-    setStaffModal({
-      hospital_id: hospitalId ? String(hospitalId) : String(hospitals[0]?.id || ""),
-      name: "",
-      email: "",
-      phone: "",
-      password: "",
-    })
-
-  const submitStaffAccount = async (e) => {
-    e.preventDefault()
-    if (!staffModal) return
-    const ok = await runMutation(
-      () =>
-        adminApi.createStaffAccount({
-          hospital_id: Number(staffModal.hospital_id),
-          name: staffModal.name.trim(),
-          email: staffModal.email.trim(),
-          phone: staffModal.phone.trim() || null,
-          password: staffModal.password,
-        }),
-      "Tạo tài khoản nhân viên tiếp nhận thành công."
-    )
-    if (ok) setStaffModal(null)
-  }
 
   // -----------------------------------------------------------------------
   // Exam Type Handlers
@@ -681,119 +646,49 @@ function AdminCatalogContent() {
 
         {/* TAB 3: HOSPITALS */}
         {activeTab === "hospitals" && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Bệnh Viện Hợp Tác ({hospitals.length})</h2>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={() => openCreateStaff()} className="text-xs border-sage-300 text-sage-800 hover:bg-sage-50">
-                  <UserPlus className="w-4 h-4 mr-1" /> Cấp Tài Khoản Tiếp Nhận
-                </Button>
-                <Button type="button" onClick={openCreateHospital} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
-                  <Plus className="w-4 h-4 mr-1" /> Thêm Bệnh Viện
-                </Button>
-              </div>
+              <Button type="button" onClick={openCreateHospital} className="bg-sage-700 hover:bg-sage-800 text-white text-xs">
+                <Plus className="w-4 h-4 mr-1" /> Thêm Bệnh Viện
+              </Button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {hospitals.map((hosp) => {
-                const specInfo = hospitalSpecialtiesMap.get(hosp.id)
-                return (
-                  <Card key={hosp.id} className="border-slate-200 shadow-sm">
-                    <CardContent className="p-5 space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-bold text-base text-slate-900">{hosp.name}</div>
-                          <div className="text-xs text-slate-500">{hosp.address} — <strong>{hosp.city}</strong></div>
-                        </div>
-                        <Badge variant="success">{hosp.city}</Badge>
+              {hospitals.map((hosp) => (
+                <Card key={hosp.id} className="border-slate-200 shadow-sm">
+                  <CardContent className="p-5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-base text-slate-900">{hosp.name}</div>
+                        <div className="text-xs text-slate-500">{hosp.address} — <strong>{hosp.city}</strong></div>
                       </div>
-                      <p className="text-xs text-slate-600">{hosp.description}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <span className="text-[11px] font-semibold text-slate-500">Chuyên khoa phục vụ:</span>
-                        {specInfo?.items?.length > 0 ? (
-                          specInfo.items.map((sp) => (
-                            <Badge key={sp.id} variant="info" className="text-[11px]">{sp.name}</Badge>
-                          ))
-                        ) : specInfo?.hasGeneral ? (
-                          <Badge variant="secondary" className="text-[11px]">Khám tổng quát (tất cả chuyên khoa)</Badge>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">Chưa gắn gói khám chuyên khoa</span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-3 text-xs text-slate-500 pt-1">
-                        <span>Đường dây nóng: <strong>{hosp.hotline || "—"}</strong></span>
-                        <span>Tọa độ: <code>{hosp.latitude ?? "—"}, {hosp.longitude ?? "—"}</code></span>
-                        <span>{hosp.doctors_count ?? 0} bác sĩ • {hosp.exam_types_count ?? 0} gói khám</span>
-                      </div>
-                      <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-end gap-2">
-                        <Button type="button" size="sm" variant="outline" onClick={() => openCreateStaff(hosp.id)} className="h-8 text-xs text-sage-800 border-sage-200 hover:bg-sage-50">
-                          <UserPlus className="w-3.5 h-3.5 mr-1" /> Cấp tài khoản tiếp nhận
-                        </Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => openEditHospital(hosp)} className="h-8 text-xs">
-                          <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => handleDeleteHospital(hosp)}
-                          className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 mr-1" /> Ngừng hoạt động
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                )
-              })}
+                      <Badge variant="success">{hosp.city}</Badge>
+                    </div>
+                    <p className="text-xs text-slate-600">{hosp.description}</p>
+                    <div className="flex flex-wrap gap-3 text-xs text-slate-500 pt-1">
+                      <span>Đường dây nóng: <strong>{hosp.hotline || "—"}</strong></span>
+                      <span>Tọa độ: <code>{hosp.latitude ?? "—"}, {hosp.longitude ?? "—"}</code></span>
+                      <span>{hosp.doctors_count ?? 0} bác sĩ • {hosp.exam_types_count ?? 0} gói khám</span>
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => openEditHospital(hosp)} className="h-8 text-xs">
+                        <Pencil className="w-3.5 h-3.5 mr-1" /> Sửa
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => handleDeleteHospital(hosp)}
+                        className="h-8 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Ngừng hoạt động
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
-
-            <Card className="border-slate-200 shadow-sm overflow-hidden">
-              <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-sage-700" />
-                  <CardTitle className="text-base">Tài Khoản Nhân Viên Tiếp Nhận ({staffAccounts.length})</CardTitle>
-                </div>
-                <span className="text-xs text-slate-500">Mỗi tài khoản gắn cố định 1 bệnh viện tiếp nhận</span>
-              </CardHeader>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      <th className="py-3 px-4">Nhân Viên</th>
-                      <th className="py-3 px-4">Email / SĐT</th>
-                      <th className="py-3 px-4">Bệnh Viện Phụ Trách</th>
-                      <th className="py-3 px-4">Trạng Thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {staffAccounts.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-6 text-center text-slate-500 text-xs">
-                          Chưa có tài khoản nhân viên tiếp nhận nào.
-                        </td>
-                      </tr>
-                    ) : (
-                      staffAccounts.map((st) => (
-                        <tr key={st.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-4 font-semibold text-slate-900">{st.name}</td>
-                          <td className="py-3 px-4 text-xs text-slate-600">
-                            <div>{st.email}</div>
-                            {st.phone && <div className="text-slate-400">{st.phone}</div>}
-                          </td>
-                          <td className="py-3 px-4 text-slate-800">{st.hospital?.name || hospitalMap.get(st.hospital_id)?.name || "—"}</td>
-                          <td className="py-3 px-4">
-                            <Badge variant={st.status === "active" ? "success" : "warning"}>
-                              {USER_STATUS_LABELS[st.status] || st.status}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
           </div>
         )}
 
@@ -1395,77 +1290,6 @@ function AdminCatalogContent() {
         </div>
       )}
 
-      {/* STAFF ACCOUNT MODAL */}
-      {staffModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Cấp Tài Khoản Nhân Viên Tiếp Nhận</h2>
-            <p className="text-xs text-slate-500">
-              Nhân viên tiếp nhận sẽ buộc đổi mật khẩu khi đăng nhập lần đầu và chỉ được quét mã tiếp nhận thuộc bệnh viện được phân công.
-            </p>
-            <form onSubmit={submitStaffAccount} className="space-y-3">
-              <div>
-                <Label className="text-xs">Bệnh viện công tác</Label>
-                <select
-                  required
-                  value={staffModal.hospital_id}
-                  onChange={(e) => setStaffModal((m) => ({ ...m, hospital_id: e.target.value }))}
-                  className="mt-1 h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm"
-                >
-                  {hospitals.map((h) => (
-                    <option key={h.id} value={h.id}>{h.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label className="text-xs">Họ tên nhân viên</Label>
-                <Input
-                  required
-                  maxLength={150}
-                  value={staffModal.name}
-                  onChange={(e) => setStaffModal((m) => ({ ...m, name: e.target.value }))}
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Email đăng nhập</Label>
-                <Input
-                  type="email"
-                  required
-                  value={staffModal.email}
-                  onChange={(e) => setStaffModal((m) => ({ ...m, email: e.target.value }))}
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Số điện thoại (tùy chọn)</Label>
-                <Input
-                  maxLength={20}
-                  value={staffModal.phone}
-                  onChange={(e) => setStaffModal((m) => ({ ...m, phone: e.target.value }))}
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Mật khẩu tạm (tối thiểu 8 ký tự)</Label>
-                <Input
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={staffModal.password}
-                  onChange={(e) => setStaffModal((m) => ({ ...m, password: e.target.value }))}
-                  className="mt-1"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setStaffModal(null)}>Hủy</Button>
-                <Button type="submit" disabled={busy} className="bg-sage-700 hover:bg-sage-800 text-white">Tạo tài khoản</Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
