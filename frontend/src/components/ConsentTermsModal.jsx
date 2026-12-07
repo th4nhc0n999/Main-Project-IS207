@@ -120,16 +120,15 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
             </p>
             <p>
               <strong>3.4</strong> Khi khởi tạo và cập nhật Hồ sơ người bệnh, Người dùng phải cung
-              cấp đầy đủ các thông tin định danh và thông tin hành chính bắt buộc tương ứng theo từng
-              độ tuổi: (i) mọi hồ sơ đều phải khai báo chính xác địa chỉ hành chính ba cấp (Tỉnh/Thành
-              phố, Quận/Huyện, Phường/Xã) và dân tộc để phục vụ tiếp nhận tại cơ sở y tế; (ii) người
-              bệnh từ đủ 14 tuổi trở lên bắt buộc phải cung cấp đầy đủ thông tin CMND/CCCD/Định danh
-              cá nhân gồm số định danh, nơi cấp và ngày hết hạn theo quy định của Luật Căn cước 2023
-              (trường hợp chủ động kê khai số CCCD cho người dưới 14 tuổi cũng cần điền đủ nơi cấp và
-              ngày hết hạn để đối chiếu); (iii) người bệnh chưa đủ 18 tuổi bắt buộc phải có thông tin
-              của người giám hộ hoặc người đại diện hợp pháp (họ tên, số điện thoại liên hệ và mối
-              quan hệ với người bệnh) theo quy định của Luật Khám bệnh, chữa bệnh 2023 và Bộ luật Dân
-              sự 2015.
+              cấp đầy đủ các thông tin định danh và thông tin hành chính tương ứng theo từng độ
+              tuổi: (i) người bệnh từ đủ 14 tuổi trở lên (hoặc trường hợp người dưới 14 tuổi chủ
+              động kê khai số CMND/CCCD/Định danh) bắt buộc phải cung cấp đầy đủ thông tin ghi trên
+              thẻ gồm số định danh, nơi cấp, ngày hết hạn, địa chỉ hành chính ba cấp (Tỉnh/Thành
+              phố, Quận/Huyện, Phường/Xã) và dân tộc theo quy định của Luật Căn cước 2023 để phục
+              vụ đối chiếu tiếp nhận tại cơ sở y tế; (ii) người bệnh chưa đủ 18 tuổi bắt buộc phải
+              có thông tin của người giám hộ hoặc người đại diện hợp pháp (họ tên, số điện thoại
+              liên hệ và mối quan hệ với người bệnh) theo quy định của Luật Khám bệnh, chữa bệnh
+              2023 và Bộ luật Dân sự 2015.
             </p>
           </section>
 
@@ -183,14 +182,15 @@ export default function ConsentTermsModal({ isOpen, onClose, onAgree }) {
               </p>
               <p className="pl-4">
                 <strong>(i)</strong> <em>Dữ liệu cá nhân cơ bản:</em> Họ và tên, ngày sinh, giới tính,
-                mối quan hệ với chủ tài khoản, địa chỉ hành chính ba cấp (Tỉnh/Thành phố, Quận/Huyện,
-                Phường/Xã), dân tộc, cùng thông tin CMND/CCCD/Định danh cá nhân (số định danh, nơi cấp
-                và ngày hết hạn — bắt buộc đối với người từ đủ 14 tuổi trở lên theo quy định của Luật
-                Căn cước 2023); và các thông tin tùy chọn do Người dùng chủ động bổ sung như số điện
-                thoại liên hệ, địa chỉ cụ thể, nghề nghiệp, mã thẻ bảo hiểm y tế (BHYT) và địa chỉ
-                thư điện tử. Việc để trống mã thẻ BHYT (hoặc thông tin CMND/CCCD đối với người dưới 14
-                tuổi) không cản trở quyền đặt lịch khám dịch vụ; cơ sở y tế sẽ thực hiện đối chiếu
-                giấy tờ bản chính khi tiếp nhận trực tiếp.
+                mối quan hệ với chủ tài khoản; thông tin CMND/CCCD/Định danh cá nhân và các thông tin
+                ghi trên thẻ (số định danh, nơi cấp, ngày hết hạn, địa chỉ hành chính ba cấp
+                Tỉnh/Thành phố, Quận/Huyện, Phường/Xã và dân tộc — bắt buộc đối với người từ đủ 14
+                tuổi trở lên theo quy định của Luật Căn cước 2023 hoặc khi chủ động nhập số định
+                danh); và các thông tin tùy chọn do Người dùng chủ động bổ sung như số điện thoại
+                liên hệ, địa chỉ cụ thể, nghề nghiệp, mã thẻ bảo hiểm y tế (BHYT) và địa chỉ thư
+                điện tử. Việc để trống mã thẻ BHYT (hoặc thông tin CMND/CCCD và các mục đi kèm đối
+                với người dưới 14 tuổi) không cản trở quyền đặt lịch khám dịch vụ; cơ sở y tế sẽ thực
+                hiện đối chiếu giấy tờ bản chính khi tiếp nhận trực tiếp.
               </p>
               <p className="pl-4">
                 <strong>(ii)</strong> <em>Dữ liệu cá nhân nhạy cảm và dữ liệu hoạt động:</em> Thông

@@ -171,9 +171,9 @@ class E15_ChildProfileAndConsentTest extends TestCase
         Sanctum::actingAs($patientUser);
         $today = now(config('app.timezone', 'Asia/Ho_Chi_Minh'));
 
-        // 1. 13 tuổi 364 ngày -> Cần giám hộ (< 18), CHƯA bắt buộc CCCD (< 14)
+        // 1. 13 tuổi 364 ngày -> Cần giám hộ (< 18), CHƯA bắt buộc CCCD và thông tin trên CCCD (< 14)
         $under14Dob = $today->copy()->subYears(14)->addDay()->format('Y-m-d');
-        $this->postJson('/api/patient-profiles', $this->baseContact() + [
+        $this->postJson('/api/patient-profiles', [
             'full_name' => 'Nguyễn Văn Thiếu 14',
             'dob' => $under14Dob,
             'gender' => 'male',
@@ -181,10 +181,10 @@ class E15_ChildProfileAndConsentTest extends TestCase
             'consent_agreed' => true,
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['guardian_name', 'guardian_phone', 'guardian_relationship'])
-            ->assertJsonMissingValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date']);
+            ->assertJsonMissingValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date', 'province', 'district', 'ward', 'ethnicity']);
 
-        // Dưới 14 tuổi nếu chủ động nhập số CCCD thì vẫn bắt buộc nơi cấp & ngày hết hạn
-        $this->postJson('/api/patient-profiles', $this->baseContact() + [
+        // Dưới 14 tuổi nếu chủ động nhập số CCCD thì vẫn bắt buộc nơi cấp, ngày hết hạn, địa chỉ 3 cấp & dân tộc
+        $this->postJson('/api/patient-profiles', [
             'full_name' => 'Nguyễn Văn Dưới 14 Nhập CCCD Thiếu Chi Tiết',
             'dob' => $under14Dob,
             'gender' => 'male',
@@ -195,9 +195,9 @@ class E15_ChildProfileAndConsentTest extends TestCase
             'guardian_relationship' => 'Bố',
             'consent_agreed' => true,
         ])->assertStatus(422)
-            ->assertJsonValidationErrors(['identity_card_issue_place', 'identity_card_expiry_date']);
+            ->assertJsonValidationErrors(['identity_card_issue_place', 'identity_card_expiry_date', 'province', 'district', 'ward', 'ethnicity']);
 
-        $this->postJson('/api/patient-profiles', $this->baseContact() + [
+        $this->postJson('/api/patient-profiles', [
             'full_name' => 'Nguyễn Văn Dưới 14 Hợp Lệ',
             'dob' => $under14Dob,
             'gender' => 'male',
@@ -208,16 +208,16 @@ class E15_ChildProfileAndConsentTest extends TestCase
             'consent_agreed' => true,
         ])->assertStatus(201);
 
-        // 2. Đúng 14 tuổi 0 ngày -> Bắt buộc CẢ CCCD + nơi cấp/hết hạn (>= 14) LẪN người giám hộ (< 18)
+        // 2. Đúng 14 tuổi 0 ngày -> Bắt buộc CẢ CCCD + 6 trường thông tin trên CCCD (>= 14) LẪN người giám hộ (< 18)
         $exactly14Dob = $today->copy()->subYears(14)->format('Y-m-d');
-        $this->postJson('/api/patient-profiles', $this->baseContact() + [
+        $this->postJson('/api/patient-profiles', [
             'full_name' => 'Nguyễn Văn Tròn 14 Thiếu Đủ Thứ',
             'dob' => $exactly14Dob,
             'gender' => 'male',
             'relationship' => 'Con',
             'consent_agreed' => true,
         ])->assertStatus(422)
-            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date', 'guardian_name', 'guardian_phone', 'guardian_relationship']);
+            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date', 'province', 'district', 'ward', 'ethnicity', 'guardian_name', 'guardian_phone', 'guardian_relationship']);
 
         $this->postJson('/api/patient-profiles', $this->baseContact() + $this->cccdDetails() + [
             'full_name' => 'Nguyễn Văn Tròn 14 Hợp Lệ',
@@ -256,16 +256,16 @@ class E15_ChildProfileAndConsentTest extends TestCase
             'consent_agreed' => true,
         ])->assertStatus(201);
 
-        // 4. Đúng 18 tuổi 0 ngày -> CHỈ bắt buộc CCCD + nơi cấp/hết hạn, KHÔNG bắt buộc giám hộ
+        // 4. Đúng 18 tuổi 0 ngày -> CHỈ bắt buộc CCCD + 6 trường thông tin trên CCCD, KHÔNG bắt buộc giám hộ
         $exactly18Dob = $today->copy()->subYears(18)->format('Y-m-d');
-        $this->postJson('/api/patient-profiles', $this->baseContact() + [
+        $this->postJson('/api/patient-profiles', [
             'full_name' => 'Nguyễn Văn Tròn 18 Thiếu CCCD',
             'dob' => $exactly18Dob,
             'gender' => 'male',
             'relationship' => 'Con',
             'consent_agreed' => true,
         ])->assertStatus(422)
-            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date'])
+            ->assertJsonValidationErrors(['identity_card_number', 'identity_card_issue_place', 'identity_card_expiry_date', 'province', 'district', 'ward', 'ethnicity'])
             ->assertJsonMissingValidationErrors(['guardian_name', 'guardian_phone', 'guardian_relationship']);
 
         $this->postJson('/api/patient-profiles', $this->baseContact() + $this->cccdDetails() + [

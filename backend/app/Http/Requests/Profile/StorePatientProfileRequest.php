@@ -53,7 +53,7 @@ class StorePatientProfileRequest extends FormRequest
         $requiresIdentityCardDetails = $requiresIdentityCard || $hasIdentityCard;
 
         return [
-            ...$this->contactRules(false),
+            ...$this->contactRules($requiresIdentityCardDetails),
             'full_name' => ['required', 'string', 'max:150'],
             'dob' => ['required', 'date', 'before_or_equal:today'],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
