@@ -22,14 +22,33 @@ class DirectoryController extends Controller
                 'd.consultation_fee', 'd.years_experience', 'd.specialty_id', 's.name as specialty', 'h.name as hospital');
     }
 
+    private function photoUrl(?string $path): ?string
+    {
+        $path = trim($path ?? '');
+        if ($path === '') {
+            return null;
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            return $path;
+        }
+
+        if (Str::startsWith($path, ['/', 'storage/'])) {
+            return '/'.ltrim($path, '/');
+        }
+
+        return '/storage/'.$path;
+    }
+
     public function index(Request $request)
     {
         $filters = $request->validate([
             'lat' => 'required_with:lng|numeric|between:-90,90', 'lng' => 'required_with:lat|numeric|between:-180,180',
             'radius' => 'integer|in:2,5,10,20', 'specialty' => 'integer', 'city' => 'string|max:100', 'q' => 'string|max:150',
         ]);
-        $doctors = $this->doctors();
-        $hospitals = DB::table('hospitals')->whereNull('deleted_at')->select('id', 'name', 'city', 'address', 'latitude', 'longitude');
+        $doctors = $this->doctors()->addSelect('d.avatar as avatar_url');
+        $hospitals = DB::table('hospitals')->whereNull('deleted_at')
+            ->select('id', 'name', 'city', 'address', 'latitude', 'longitude', 'image as image_url');
         $cities = (clone $hospitals)->pluck('city')->merge((clone $doctors)->pluck('d.city'))->unique()->sort()->values();
         if (isset($filters['specialty'])) {
             $doctors->where('d.specialty_id', $filters['specialty']);
@@ -68,6 +87,8 @@ class DirectoryController extends Controller
                         continue;
                     }
                 }
+                $photoField = $kind === 'doctor' ? 'avatar_url' : 'image_url';
+                $row->{$photoField} = $this->photoUrl($row->{$photoField});
                 $rows->push($row);
             }
         }

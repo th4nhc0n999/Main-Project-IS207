@@ -4,11 +4,24 @@ import { ArrowRight, Building2, Hospital, Search, Star, Stethoscope } from 'luci
 import SpecialtyImage from '@/components/SpecialtyImage'
 import PatientOverview from '@/components/PatientOverview'
 import { useAuth } from '@/context/AuthContext'
+import apiClient from '@/api/axiosClient'
 import useApi from '@/api/useApi'
 import photo from '@/assets/consultation.jpg'
 import './home.css'
 
 const tabs = [['doctor', 'Bác sĩ', Stethoscope], ['hospital', 'Bệnh viện', Hospital]]
+
+function ProviderPhoto({ src, fallback }) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) return fallback
+
+  const apiOrigin = new URL(apiClient.defaults.baseURL, window.location.href).origin
+  if (!URL.canParse(src, apiOrigin)) return fallback
+
+  const photoUrl = new URL(src, apiOrigin).href
+  return <img src={photoUrl} alt="" loading="lazy" onError={() => setFailed(true)}/>
+}
+
 export default function HomePage() {
   const {user} = useAuth()
   const [type,setType] = useState('doctor')
@@ -33,12 +46,26 @@ export default function HomePage() {
     </section>
     <section><div className="med-heading"><h2>Bác sĩ khám bệnh</h2><Link to="/dat-kham/bac-si">Tất cả bác sĩ <ArrowRight size={16}/></Link></div>
     {error ? <p role="alert">Không tải được danh sách bác sĩ: {error}</p> : !data ? <p role="status">Đang tải bác sĩ…</p> : doctors.length === 0 ? <p role="status">Hiện chưa có bác sĩ trong danh mục.</p> :
-    <div className="med-doctors">{doctors.slice(0,3).map(d=><article key={d.id}><header>{d.avatar ? <img src={d.avatar} alt=""/> : <span className="med-avatar">{d.name.split(' ').slice(-2).map(n=>n[0]).join('')}</span>}<div><small>{d.specialty}</small><h3>{d.name}</h3></div></header><p><Building2 size={16}/>{d.hospital || d.city}</p><p>{d.title}{d.years_experience != null && ' · '+d.years_experience+' năm kinh nghiệm'}</p>{d.rating != null && <p><Star size={15}/>{Number(d.rating).toFixed(1)}{d.reviews_count != null && ` (${d.reviews_count} đánh giá)`}</p>}<Link to={'/doctors/'+d.id}>Đặt lịch khám <ArrowRight size={16}/></Link></article>)}</div>}</section>
+    <div className="med-doctors">{doctors.slice(0,3).map(d=>
+      <article key={d.id}>
+        <header>
+          <ProviderPhoto key={d.avatar_url} src={d.avatar_url} fallback={
+            <span className="med-avatar" aria-hidden="true">{d.name.trim().split(/\s+/).slice(-2).map(n=>n[0]).join('')}</span>
+          }/>
+          <div><small>{d.specialty}</small><h3>{d.name}</h3></div>
+        </header>
+        <p><Building2 size={16}/>{d.hospital || d.city}</p>
+        <p>{d.title}{d.years_experience != null && ' · '+d.years_experience+' năm kinh nghiệm'}</p>
+        {d.rating != null && <p><Star size={15}/>{Number(d.rating).toFixed(1)}{d.reviews_count != null && ` (${d.reviews_count} đánh giá)`}</p>}
+        <Link to={'/doctors/'+d.id}>Đặt lịch khám <ArrowRight size={16}/></Link>
+      </article>)}</div>}</section>
     <section><div className="med-heading"><h2>Khám tại bệnh viện</h2><Link to="/dat-kham/benh-vien">Tất cả bệnh viện <ArrowRight size={16}/></Link></div>
       <div className="home-facilities">{hospitals.slice(0,3).map(h=>
         <Link key={h.id} to={'/dat-lich/benh-vien?id='+h.id}>
-          <div className="flex h-40 items-center justify-center bg-sage-100 text-sage-700"><Building2 size={52} aria-hidden="true"/></div>
-          <div><small>{h.city}</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
+          <div className="home-facility-cover">
+            <ProviderPhoto key={h.image_url} src={h.image_url} fallback={<Building2 size={52} aria-hidden="true"/>}/>
+          </div>
+          <div className="home-facility-body"><small>{h.city}</small><h3>{h.name}</h3><p>{h.address}</p><strong>Chọn dịch vụ khám <ArrowRight size={15}/></strong></div>
         </Link>)}</div>
     </section>
   </div></div>
