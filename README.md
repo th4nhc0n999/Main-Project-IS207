@@ -1,15 +1,30 @@
 # MedSi — Nền tảng đặt lịch khám trực tuyến
 
-Đồ án IS207 — Phát triển ứng dụng Web, nhóm Ctrl + AI. MedSi hỗ trợ tìm kiếm bác sĩ/bệnh viện, quản lý hồ sơ, đặt khám, thanh toán thử nghiệm, phiếu QR và quản trị vận hành.
+Đồ án IS207 — Phát triển ứng dụng Web, lớp IS207.R11, nhóm CtrlAI. Giảng viên hướng dẫn: ThS. Tạ Việt Phương. MedSi hỗ trợ tìm kiếm bác sĩ/bệnh viện, quản lý hồ sơ, đặt khám, thanh toán thử nghiệm, phiếu QR và quản trị vận hành.
+
+**Truy cập nhanh:** Website https://main-project-is-207.vercel.app · API https://medsi-backend.onrender.com/api (kiểm tra `GET /api/health`) · Repository https://github.com/th4nhc0n999/Main-Project-IS207
+
+## Thành viên
+
+| Họ và tên | MSSV | Phụ trách chính |
+|---|---|---|
+| Nguyễn Phước An (Trưởng nhóm) | 24520064 | CSDL, state machine, kiểm thử |
+| Vũ Trọng Tuấn Anh | 24520138 | Đặt lịch bệnh viện, phiếu khám, check-in |
+| Mai Đào Hoài Bảo | 24520162 | Đặt lịch bác sĩ |
+| Nguyễn Thành Công | 24520233 | Xác thực, phân quyền, triển khai |
+| Lê Thành Hiệu | 24520496 | Hồ sơ bệnh nhân |
+| Nguyễn Quốc Huy | 24520684 | Giao diện, tìm kiếm Gần tôi |
+| Trần Hoàng Huy | 24520700 | Quản trị, báo cáo |
+| Phạm Đăng Khôi | 24520866 | Thanh toán, hoàn tiền |
 
 ## Tài liệu và phiên bản
 
 - [Project Hub IS207 (Notion)](https://app.notion.com/p/PROJECT-HUB-IS207-3dbcb66ecb6080d6850becd24f6ac7bf) · [Main Project](https://app.notion.com/p/MAIN-PROJECT-3ddcb66ecb608097a6b6de239d57bf62)
 - [Tài liệu Sprint 3 (Drive)](https://drive.google.com/drive/folders/1irQuRvy12_fDtlqq3K5O3UNg3CLoJDgK)
-- [Baseline nghiệp vụ](docs/MedSi_Tai_lieu_thong_nhat_v0.1.md) · [Schema v1.1](docs/medsi_schema_v1.sql) · [E01–E18 và phân công Sprint 4](docs/SPR4-requirement.md)
-- [Hồ sơ bàn giao](docs/submission/README.md) · [Quản lý dự án và đóng góp](docs/submission/05-quan-ly-du-an.md)
+- [Baseline nghiệp vụ](docs/MedSi_Tai_lieu_thong_nhat_v0.1.md) · [Schema v1.2](docs/medsi_schema_v1.2.sql) · [E01–E18 và phân công Sprint 4](docs/SPR4-requirement.md)
+- [ERD](docs/ERD.md)
 
-Hiện trạng đối chiếu ngày 03/12/2026: mã nguồn commit `617f1d5` (`feature/payment`); `origin/main` tại thời điểm kiểm tra là `33de38f`. Chưa phải xác nhận phiên bản nộp cuối cùng. Có mã nguồn không đồng nghĩa đã vượt qua kiểm thử tích hợp/deploy.
+Phiên bản nộp: nhánh `main`, commit `c8ce82b` (07/12/2026), đang chạy trên bản triển khai Vercel/Render/Aiven.
 
 ## Công nghệ và phạm vi
 
@@ -19,7 +34,30 @@ Hiện trạng đối chiếu ngày 03/12/2026: mã nguồn commit `617f1d5` (`f
 - 14 bảng nghiệp vụ: `users`, `patient_profiles`, `patient_consents`, `specialties`, `hospitals`, `doctors`, `exam_types`, `slots`, `bookings`, `payments`, `payment_transactions`, `refunds`, `tickets`, `audit_logs`; Sanctum có bảng kỹ thuật riêng.
 - Quy tắc baseline: giữ chỗ 15 phút, phí tiện ích 20.000 VND, hạn tự hủy 24 giờ, thời gian phê duyệt lịch bác sĩ 30 phút; múi giờ Asia/Ho_Chi_Minh.
 
-Backend có API xác thực, hồ sơ, danh mục, đặt khám, thanh toán, phiếu khám, check-in, quản trị và bốn báo cáo. Giao diện đặt khám/thanh toán đã có kết nối API; giao diện báo cáo quản trị và E2E trên bản triển khai cần nghiệm thu. Thanh toán dùng demo/sandbox, không dùng tiền thật.
+Backend có API xác thực, hồ sơ, danh mục, đặt khám, thanh toán, phiếu khám, check-in, quản trị và bốn báo cáo; frontend đã kết nối API thật cho toàn bộ các luồng. Thanh toán dùng MoMo Sandbox / VietQR demo, không dùng tiền thật.
+
+## Cấu trúc project
+
+```text
+Main-Project-IS207/
+├── backend/                 # Laravel 12 REST API
+│   ├── app/Http/            # Controllers, Middleware, Requests, Resources
+│   ├── app/Services/        # BookingStateMachine, thanh toán, hoàn tiền, phiếu/QR, Admin
+│   ├── app/Models/          # Eloquent models (14 bảng nghiệp vụ)
+│   ├── app/Policies/        # Phân quyền theo đối tượng
+│   ├── config/medsi.php     # Tham số nghiệp vụ (giữ chỗ, hoàn tiền, phí...)
+│   ├── database/migrations/ # Tạo cấu trúc CSDL
+│   ├── database/seeders/    # Dữ liệu mẫu
+│   ├── routes/api.php       # Khai báo API
+│   ├── tests/               # PHPUnit Feature/Unit + E2E E01–E18
+│   ├── Dockerfile, docker-entrypoint.sh  # Đóng gói triển khai Render
+├── frontend/                # React 19 + Vite SPA
+│   ├── src/pages/           # Màn hình theo vai trò
+│   ├── src/components/      # Thành phần giao diện dùng chung
+│   ├── src/api/             # Axios client gọi backend
+│   └── vercel.json          # Rewrite SPA trên Vercel
+└── docs/                    # Tài liệu phân tích, thiết kế nghiệp vụ, ERD
+```
 
 ## Cài đặt và chạy local
 
@@ -76,7 +114,7 @@ npm run dev
 
 ### 3. Tài khoản demo local
 
-Các email được tạo bởi [UserSeeder](backend/database/seeders/UserSeeder.php). Mật khẩu khởi tạo dành cho dữ liệu mẫu nằm trong chính seeder, chỉ dùng trên database demo local; không coi chúng là thông tin đăng nhập của bản triển khai.
+Các email được tạo bởi [UserSeeder](backend/database/seeders/UserSeeder.php); mật khẩu khởi tạo của dữ liệu mẫu nằm trong chính seeder. Bản triển khai dùng cùng bộ tài khoản demo này (toàn bộ là dữ liệu giả).
 
 | Vai trò | Email mẫu | Phạm vi |
 |---|---|---|
@@ -92,13 +130,14 @@ Demo bệnh nhân: đăng nhập, tạo/chọn hồ sơ có consent, chọn bác
 
 | Hạng mục | Đường dẫn / trạng thái |
 |---|---|
-| GitHub | [Mini-Project-IS207](https://github.com/th4nhc0n999/Mini-Project-IS207) |
-| Frontend (Vercel) | Cần Dev Lead xác nhận URL chính thức |
-| Backend (Render) | Cần Dev Lead xác nhận URL chính thức, kiểm tra /api/health |
-| Project Hub | [Notion](https://app.notion.com/p/PROJECT-HUB-IS207-3dbcb66ecb6080d6850becd24f6ac7bf); cần xác nhận quyền xem cho giảng viên |
-| Slide | Chờ link bản cuối |
+| GitHub | [th4nhc0n999/Main-Project-IS207](https://github.com/th4nhc0n999/Main-Project-IS207) |
+| Frontend (Vercel) | https://main-project-is-207.vercel.app |
+| Backend (Render, Docker) | https://medsi-backend.onrender.com/api — kiểm tra `GET /api/health` → `{"status":"ok"}` |
+| CSDL (Aiven) | MySQL 8.4, kết nối SSL qua `backend/ca.pem` |
+| Project Hub | [Notion](https://app.notion.com/p/PROJECT-HUB-IS207-3dbcb66ecb6080d6850becd24f6ac7bf) |
 
-Frontend dùng frontend/vercel.json để rewrite SPA; cấu hình VITE_API_BASE_URL tới API HTTPS. Backend có backend/Dockerfile và backend/docker-entrypoint.sh cho Render, bao gồm scheduler. Cấu hình APP_KEY, APP_URL, FRONTEND_URL, DB và sandbox gateway bằng biến môi trường của dịch vụ. Tài khoản demo triển khai phải được tạo riêng và xác nhận bởi nhóm; không seed mật khẩu mặc định lên môi trường công khai.
+Quy trình triển khai: (1) tạo MySQL trên Aiven và lấy thông tin kết nối; (2) Render build image từ `backend/Dockerfile` (php:8.2-apache), nạp biến môi trường `APP_KEY`, `DB_*`, `MYSQL_ATTR_SSL_CA`, `FRONTEND_URL`; `docker-entrypoint.sh` chạy `migrate --force`, seed demo, vòng lặp `schedule:run` mỗi 60 giây rồi khởi động Apache; (3) frontend đổi `VITE_API_BASE_URL` sang URL Render và deploy lên Vercel. Render gói miễn phí sẽ ngủ khi không có truy cập: mở URL backend trước khi demo khoảng 1 phút.
+
 
 ## Kiểm thử
 
